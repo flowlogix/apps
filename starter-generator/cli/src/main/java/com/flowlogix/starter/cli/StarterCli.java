@@ -78,15 +78,14 @@ public class StarterCli implements Callable<Integer> {
     private final Jsonb jsonb = JsonbBuilder.create(new JsonbConfig().withFormatting(true));
 
     /// What a successful run prints: text, or with `--json`, the record itself.
+    @RegisterForReflection
     public sealed interface Result {
         /// A created project, and the command that builds and verifies it.
         // JSON-B reads the records reflectively, which a native image only allows when registered
-        @RegisterForReflection
         @JsonbPropertyOrder({"projectDir", "nextStep"})
         record Created(String projectDir, String nextStep) implements Result { }
 
         /// A project that would be created, and the commands that download, unpack, then build and verify it.
-        @RegisterForReflection
         @JsonbPropertyOrder({"projectDir", "curlCommand", "unpackCommand", "nextStep"})
         record DryRun(String projectDir, String curlCommand, String unpackCommand, String nextStep) implements Result { }
     }

@@ -123,6 +123,33 @@ class StarterCliIT {
                 .containsSubsequence("projectDir", "curlCommand", "unpackCommand", "nextStep");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void printsTheHelpAsJson(QuarkusMainLauncher launcher) throws IOException {
+        byte[] parameters = json("{\"key\":\"baseType\",\"defaultValue\":\"payara\",\"validationRegex\":\"base|payara\"}",
+                "{\"key\":\"version\",\"defaultValue\":\"1.x-SNAPSHOT\"}",
+                "{\"key\":\"useShiro\",\"defaultValue\":\"true\",\"flag\":true}");
+        try (var generator = new GeneratorStub(HTTP_OK, MediaType.APPLICATION_JSON, parameters)) {
+            LaunchResult result = launcher.launch("--help", "--json", "--generator-url", generator.url().toString());
+
+            assertThat(fromJson(result, Map.class)).containsAllEntriesOf(Map.of(
+                    StarterParameters.GROUP, Map.of("default", StarterParameters.DEFAULT_GROUP),
+                    "baseType", Map.of("default", "payara", "pattern", "base|payara"),
+                    "projectVersion", Map.of("default", "1.x-SNAPSHOT"),
+                    "useShiro", Map.of("default", "true", "flag", true)));
+        }
+    }
+
+    @Test
+    void failsToPrintHelpAsJsonWithoutTheDefaults(QuarkusMainLauncher launcher) throws IOException {
+        try (var generator = new GeneratorStub(HTTP_INTERNAL_ERROR, "text/plain", new byte[0])) {
+            LaunchResult result = launcher.launch("--help", "--json", "--generator-url", generator.url().toString());
+
+            assertThat(result.exitCode()).isEqualTo(1);
+            assertThat(result.getOutput()).isBlank();
+        }
+    }
+
     private static String nextStep(String project) {
         return "cd %s && ./mvnw verify".formatted(DownloadRequest.shellQuote(project));
     }

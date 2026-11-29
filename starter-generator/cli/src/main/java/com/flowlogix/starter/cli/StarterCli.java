@@ -22,6 +22,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.json.bind.Jsonb;
 import jakarta.json.bind.JsonbBuilder;
 import jakarta.json.bind.JsonbConfig;
+import jakarta.json.bind.annotation.JsonbProperty;
 import jakarta.json.bind.annotation.JsonbPropertyOrder;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.config.ConfigProvider;
@@ -71,11 +72,12 @@ public class StarterCli implements Callable<Integer> {
     boolean dryRun;
 
     @Option(names = "--json", description = "On success, print only a JSON object with the project directory "
-            + "and the next step, and with --dry-run, the commands that download and unpack it, for programs reading the output")
+            + "and the next step, and with --dry-run, the commands that download and unpack it. "
+            + "With --help, print the options and their defaults. For programs reading the output")
     boolean json;
 
+    final Jsonb jsonb = JsonbBuilder.create(new JsonbConfig().withFormatting(true));
     private final GeneratorOptions options;
-    private final Jsonb jsonb = JsonbBuilder.create(new JsonbConfig().withFormatting(true));
 
     /// What a successful run prints: text, or with `--json`, the record itself.
     @RegisterForReflection
@@ -88,6 +90,10 @@ public class StarterCli implements Callable<Integer> {
         /// A project that would be created, and the commands that download, unpack, then build and verify it.
         @JsonbPropertyOrder({"projectDir", "curlCommand", "unpackCommand", "nextStep"})
         record DryRun(String projectDir, String curlCommand, String unpackCommand, String nextStep) implements Result { }
+
+        /// An option of the generator, as printed with `--help --json`. Values that don't apply are null, and left out.
+        @JsonbPropertyOrder({"defaultValue", "pattern", "flag"})
+        record HelpOption(@JsonbProperty("default") String defaultValue, String pattern, Boolean flag) { }
     }
 
     /** Reports the version of the build. */

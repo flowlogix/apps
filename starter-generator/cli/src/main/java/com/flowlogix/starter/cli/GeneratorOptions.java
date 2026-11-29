@@ -20,6 +20,7 @@ import com.flowlogix.starter.common.DownloadRequest.ParameterDescriptor;
 import com.flowlogix.starter.common.StarterParameters;
 import com.flowlogix.starter.common.DownloadRequest;
 import com.flowlogix.starter.cli.GeneratorClient.GeneratorException;
+import com.flowlogix.starter.cli.StarterCli.Result.HelpOption;
 import io.quarkus.picocli.runtime.PicocliCommandLineFactory;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
@@ -82,7 +83,11 @@ class GeneratorOptions {
         var execution = commandLine.getExecutionStrategy();
         // options the server added since this build are not known yet, see withServerParameters
         commandLine.setUnmatchedArgumentsAllowed(true);
-        commandLine.setExecutionStrategy(result -> execution.execute(withServerParameters(commandLine, result)));
+        commandLine.setExecutionStrategy(result -> {
+            StarterCli command = commandLine.getCommand();
+            return result.isUsageHelpRequested() && command.json ? printHelpAsJson(commandLine, command)
+                    : execution.execute(withServerParameters(commandLine, result));
+        });
         return commandLine;
     }
 
@@ -138,12 +143,11 @@ class GeneratorOptions {
         if (!help && result.unmatched().isEmpty()) {
             return result;
         }
-        if (help && value(ARCHETYPE_VERSION) != null && !"LATEST".equals(value(ARCHETYPE_VERSION))) {
+        if (help && isArchetypeVersionSelected()) {
             commandLine.getErr().println("Warning: defaults omitted for an explicitly selected archetype version.");
             return result;
         }
-        StarterCli command = commandLine.getCommand();
-        URI endpoint = URI.create(DownloadRequest.apiEndpoint(command.generatorUrl.toString()));
+        URI endpoint = endpoint(commandLine.getCommand());
         try {
             addServerParameters(commandLine.getCommandSpec(), new GeneratorClient(endpoint).parameters());
         } catch (GeneratorException e) {
@@ -156,6 +160,40 @@ class GeneratorOptions {
         // whatever is still unknown now is a mistake
         commandLine.setUnmatchedArgumentsAllowed(false);
         return commandLine.parseArgs(result.originalArgs().toArray(String[]::new));
+    }
+
+    /**
+     * The generator's options and their defaults. Fails if the defaults are not known,
+     * because a program could not tell that from an option without one.
+     */
+    private int printHelpAsJson(CommandLine commandLine, StarterCli command) {
+        if (isArchetypeVersionSelected()) {
+            commandLine.getErr().println("The defaults of an explicitly selected archetype version are not available.");
+            return 1;
+        }
+        var help = new LinkedHashMap<String, HelpOption>();
+        help.put(GROUP, new HelpOption(DEFAULT_GROUP, null, null));
+        help.put(ARTIFACT, new HelpOption(DEFAULT_ARTIFACT, null, null));
+        help.put(PACKAGE, new HelpOption(null, null, null));
+        help.put(ARCHETYPE_VERSION, new HelpOption(null, null, null));
+        try {
+            new GeneratorClient(endpoint(command)).parameters().forEach(parameter ->
+                    help.put(StarterParameters.optionName(parameter.key()), new HelpOption(parameter.defaultValue(),
+                            parameter.validationRegex(), parameter.flag() ? true : null)));
+        } catch (GeneratorException e) {
+            commandLine.getErr().println(e.getMessage());
+            return 1;
+        }
+        commandLine.getOut().println(command.jsonb.toJson(help));
+        return 0;
+    }
+
+    private boolean isArchetypeVersionSelected() {
+        return value(ARCHETYPE_VERSION) != null && !"LATEST".equals(value(ARCHETYPE_VERSION));
+    }
+
+    private static URI endpoint(StarterCli command) {
+        return URI.create(DownloadRequest.apiEndpoint(command.generatorUrl.toString()));
     }
 
     private void addServerParameters(CommandSpec spec, List<ParameterDescriptor> parameters) {

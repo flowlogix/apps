@@ -60,7 +60,7 @@ class StarterPageIT {
 
     @Test
     void defaults() {
-        assertThat(page.getWebDriver().getTitle()).isEqualTo("Flow Logix Maven and Jakarta EE Quick Start");
+        assertThat(page.getWebDriver().getTitle()).isEqualTo("JStarter: Java and Jakarta EE Project Starter");
         assertThat(page.getGenerateButtons()).hasSize(2);
         assertThat(page.textInputs()).allSatisfy(input -> assertThat(input.getDomProperty("value")).isEmpty());
         assertThat(page.getOtherPackagingType()).isEmpty();

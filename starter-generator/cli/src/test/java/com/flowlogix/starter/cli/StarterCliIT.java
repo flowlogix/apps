@@ -154,7 +154,7 @@ class StarterCliIT {
             assertThat(help).containsPattern("--packagingType=<value>\\s+default: ear")
                     .containsPattern("--useShiro\\[=<true\\|false>]\\s+default: false")
                     .containsPattern("--shiroVersion=<value>\\s+default: server-shiro")
-                    .contains("Base Java package (default: " + StarterParameters.DEFAULT_PACKAGE + ")")
+                    .contains("Base Java package (default: <group>.<artifact>)")
                     .doesNotContain("default: war", "default: true",
                             "default: " + StarterParameters.defaultValue("shiroVersion"));
             assertThat(generator.getRequests()).containsExactly("/sg/api/parameters");

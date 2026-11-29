@@ -33,22 +33,29 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.Semaphore;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.lang.model.SourceVersion;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_ARTIFACT;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_GROUP;
-import static com.flowlogix.starter.common.StarterParameters.DEFAULT_PACKAGE;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULTS;
 import static com.flowlogix.starter.common.StarterParameters.defaultValue;
 import static com.flowlogix.util.Streams.readString;
+import static java.util.function.Predicate.not;
 
 @Slf4j
 @ApplicationScoped
 public class ArchetypeGenerator {
+    private static final Pattern PACKAGE_SEPARATOR = Pattern.compile("\\.");
+    /// Characters, and the empty place before a leading digit, that need an underscore in a package name
+    private static final Pattern INVALID_IN_PACKAGE = Pattern.compile("[^a-z0-9_]|^(?=[0-9])");
     private final Semaphore semaphore;
     private final String jvmOptions;
 
@@ -164,7 +171,6 @@ public class ArchetypeGenerator {
         }
         parameters.put("groupId", DEFAULT_GROUP);
         parameters.put("artifactId", DEFAULT_ARTIFACT);
-        parameters.put("package", DEFAULT_PACKAGE);
         // same defaults as the web page, so a bare request and the page produce the same project
         parameters.putAll(defaultOverrides());
 
@@ -173,7 +179,17 @@ public class ArchetypeGenerator {
                 parameters.put(parameter.key(), parameter.value().trim());
             }
         }
+        parameters.putIfAbsent("package", defaultPackage(parameters.get("groupId"), parameters.get("artifactId")));
         return parameters;
+    }
+
+    /// The package of a project that is given none: its group and artifact, as a valid Java package name.
+    private static String defaultPackage(String group, String artifact) {
+        return PACKAGE_SEPARATOR.splitAsStream("%s.%s".formatted(group, artifact).toLowerCase(Locale.ROOT))
+                .filter(not(String::isEmpty))
+                .map(name -> INVALID_IN_PACKAGE.matcher(name).replaceAll("_"))
+                .map(name -> SourceVersion.isName(name) ? name : name + "_")
+                .collect(Collectors.joining("."));
     }
 
     private Path getTemporaryPath() throws IOException {

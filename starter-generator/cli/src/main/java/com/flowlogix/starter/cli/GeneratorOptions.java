@@ -38,7 +38,6 @@ import static com.flowlogix.starter.common.StarterParameters.ARCHETYPE_VERSION;
 import static com.flowlogix.starter.common.StarterParameters.ARTIFACT;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_ARTIFACT;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_GROUP;
-import static com.flowlogix.starter.common.StarterParameters.DEFAULT_PACKAGE;
 import static com.flowlogix.starter.common.StarterParameters.GROUP;
 import static com.flowlogix.starter.common.StarterParameters.PACKAGE;
 import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPE;
@@ -65,7 +64,7 @@ class GeneratorOptions {
                 .description("Maven artifactId and project directory name (default: %s)"
                         .formatted(DEFAULT_ARTIFACT)));
         add(PACKAGE, OptionSpec.builder("-p", "--" + PACKAGE).paramLabel("<package>")
-                .description("Base Java package (default: %s)".formatted(DEFAULT_PACKAGE)));
+                .description("Base Java package (default: <group>.<artifact>)"));
         add(ARCHETYPE_VERSION, OptionSpec.builder("--" + ARCHETYPE_VERSION).paramLabel("<version>")
                 .description("Version of the starter archetype"));
         ArchetypeMetadata.properties().forEach(property -> options.put(property.key(),

@@ -22,6 +22,8 @@ import com.flowlogix.starter.common.StarterParameters;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import java.util.List;
 import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,6 +73,22 @@ class ArchetypeGeneratorTest {
                 .isEqualTo(StarterParameters.defaultValue("shiroVersion"));
         assertThat(ArchetypeGenerator.generateMavenCommandLine(List.of(), null))
                 .noneMatch(argument -> argument.startsWith("-DshiroVersion="));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            ",, com.example.starter",
+            "com.acme,, com.acme.starter",
+            ", orders, com.example.orders",
+            "com.Acme, My-App, com.acme.my_app",
+            "com.my-org, 2048, com.my_org._2048",
+            "com.acme, new, com.acme.new_"
+    })
+    void packageDefaultsToTheGroupAndArtifact(String group, String artifact, String expected) {
+        var parameters = List.of(new Parameter("groupId", group), new Parameter("artifactId", artifact));
+
+        assertThat(ArchetypeGenerator.generateMavenCommandLine(parameters, null))
+                .contains("-Dpackage=\"%s\"".formatted(expected));
     }
 
     @Test

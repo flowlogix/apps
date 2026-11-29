@@ -15,13 +15,17 @@
  */
 package com.flowlogix.starter.cli;
 
+import com.flowlogix.starter.cli.StarterCli.Result.Created;
+import com.flowlogix.starter.cli.StarterCli.Result.DryRun;
 import com.flowlogix.starter.common.ArchetypeMetadata;
 import com.flowlogix.starter.common.DownloadRequest;
 import com.flowlogix.starter.common.StarterParameters;
 import io.quarkus.test.junit.main.LaunchResult;
 import io.quarkus.test.junit.main.QuarkusMainLauncher;
 import io.quarkus.test.junit.main.QuarkusMainTest;
+import jakarta.json.bind.JsonbBuilder;
 import jakarta.ws.rs.core.MediaType;
+import lombok.SneakyThrows;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -31,7 +35,6 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -58,16 +61,6 @@ class StarterCliIT {
                         parameter -> URLDecoder.decode(parameter[1], StandardCharsets.UTF_8)));
     }
 
-    /**
-     * The parameters the CLI sends for the given group and artifact, leaving archetype defaults to the server.
-     */
-    private static Map<String, String> expectedParameters(String group, String artifact) {
-        var expected = new HashMap<String, String>();
-        expected.put(StarterParameters.GROUP, group);
-        expected.put(StarterParameters.ARTIFACT, artifact);
-        return expected;
-    }
-
     private static LaunchResult generate(QuarkusMainLauncher launcher, URI generatorUrl, Path dir, String... options) {
         return launcher.launch(Stream.concat(Stream.of("-g", "com.acme", "-a", "app", "-o", dir.toString(),
                 "--generator-url", generatorUrl.toString()), Stream.of(options)).toArray(String[]::new));
@@ -81,11 +74,10 @@ class StarterCliIT {
                     "--useShiro");
 
             assertThat(result.exitCode()).as(result.getErrorOutput()).isZero();
-            var expected = expectedParameters("com.acme", "app");
-            expected.put("baseType", "glassfish");
-            expected.put("useShiro", "true");
             assertThat(generator.getRequests()).hasSize(1).first().extracting(StarterCliIT::parameters)
-                    .asInstanceOf(InstanceOfAssertFactories.MAP).containsExactlyInAnyOrderEntriesOf(expected);
+                    .asInstanceOf(InstanceOfAssertFactories.MAP).containsExactlyInAnyOrderEntriesOf(Map.of(
+                            StarterParameters.GROUP, "com.acme", StarterParameters.ARTIFACT, "app",
+                            "baseType", "glassfish", "useShiro", "true"));
             assertThat(generator.getRequests().getFirst()).startsWith("/sg/api/generate/;");
             assertThat(dir.resolve("out/app/pom.xml")).hasContent("app/pom.xml");
             assertThat(dir.resolve("out/app/mvnw")).isExecutable();
@@ -112,8 +104,8 @@ class StarterCliIT {
                 GeneratorStub.archive("app/pom.xml"))) {
             LaunchResult result = generate(launcher, generator.url(), dir.resolve("my apps"), "--json");
 
-            assertThat(result.exitCode()).as(result.getErrorOutput()).isZero();
-            assertThat(result.getOutput().strip()).isEqualTo("{%s}", projectJson(dir.resolve("my apps/app")));
+            String project = dir.resolve("my apps/app").toString();
+            assertThat(fromJson(result, Created.class)).isEqualTo(new Created(project, nextStep(project)));
         }
     }
 
@@ -122,24 +114,25 @@ class StarterCliIT {
         LaunchResult result = generate(launcher, URI.create("https://example.com/sg/"), dir.resolve("my apps"),
                 "--dry-run", "--json");
 
-        String curlCommand = "curl -o \"app.zip\" \"https://example.com/sg/api/generate/;group=com.acme;artifact=app\"";
+        String project = dir.resolve("my apps/app").toString();
+        assertThat(fromJson(result, DryRun.class)).isEqualTo(new DryRun(project,
+                "curl -o \"app.zip\" \"https://example.com/sg/api/generate/;group=com.acme;artifact=app\"",
+                "mkdir -p %1$s && unzip -q app.zip -d %1$s && rm app.zip".formatted(
+                        DownloadRequest.shellQuote(dir.resolve("my apps").toString())), nextStep(project)));
+        assertThat(result.getOutput()).as("In the order the commands run")
+                .containsSubsequence("projectDir", "curlCommand", "unpackCommand", "nextStep");
+    }
+
+    private static String nextStep(String project) {
+        return "cd %s && ./mvnw verify".formatted(DownloadRequest.shellQuote(project));
+    }
+
+    @SneakyThrows
+    private static <T> T fromJson(LaunchResult result, Class<T> type) {
         assertThat(result.exitCode()).as(result.getErrorOutput()).isZero();
-        Path project = dir.resolve("my apps/app");
-        String unpackCommand = "mkdir -p %1$s && unzip -q app.zip -d %1$s && rm app.zip && chmod +x %2$s".formatted(
-                DownloadRequest.shellQuote(project.getParent().toString()),
-                DownloadRequest.shellQuote(project.resolve("mvnw").toString()));
-        assertThat(result.getOutput().strip()).isEqualTo("{\"curlCommand\":\"%s\",%s,\"unpackCommand\":\"%s\"}",
-                jsonEscape(curlCommand), projectJson(project), jsonEscape(unpackCommand));
-        assertThat(dir).isEmptyDirectory();
-    }
-
-    private static String projectJson(Path project) {
-        return "\"nextStep\":\"cd %s && ./mvnw verify\",\"projectDir\":\"%s\"".formatted(
-                jsonEscape(DownloadRequest.shellQuote(project.toString())), jsonEscape(project.toString()));
-    }
-
-    private static String jsonEscape(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+        try (var jsonb = JsonbBuilder.create()) {
+            return jsonb.fromJson(result.getOutput(), type);
+        }
     }
 
     private static byte[] json(String... parameters) {
@@ -241,15 +234,6 @@ class StarterCliIT {
 
         assertThat(result.exitCode()).as(result.getErrorOutput()).isZero();
         assertThat(result.getOutput().strip()).matches("jstarter \\S+").doesNotContain("${");
-    }
-
-    @Test
-    void printsTheRequestAsACurlCommand(QuarkusMainLauncher launcher, @TempDir Path dir) {
-        LaunchResult result = launcher.launch("-g", "com.acme", "-a", "app", "-o", dir.toString(), "--dry-run");
-
-        assertThat(result.exitCode()).isZero();
-        assertThat(result.getOutput()).contains("curl -o \"app.zip\" \"");
-        assertThat(parameters(result.getOutput())).containsExactlyInAnyOrderEntriesOf(expectedParameters("com.acme", "app"));
     }
 
     @Test

@@ -20,6 +20,9 @@ import com.flowlogix.starter.common.DownloadRequest;
 import io.quarkus.picocli.runtime.annotations.TopCommand;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.json.bind.Jsonb;
+import jakarta.json.bind.JsonbBuilder;
+import jakarta.json.bind.JsonbConfig;
+import jakarta.json.bind.annotation.JsonbPropertyOrder;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.config.ConfigProvider;
 import picocli.CommandLine.Command;
@@ -50,8 +53,8 @@ import java.util.concurrent.Callable;
 @RequiredArgsConstructor
 public class StarterCli implements Callable<Integer> {
     private static final String NEXT_STEP = "cd %s && ./mvnw verify";
-    // unzip creates only one level of directories, and does not restore the executable permission of mvnw
-    private static final String UNPACK = "mkdir -p %2$s && unzip -q %1$s -d %2$s && rm %1$s && chmod +x %3$s";
+    private static final String MAKE_DIR = "mkdir -p %s && ";
+    private static final String UNPACK = "unzip -q %1$s -d %2$s && rm %1$s";
 
     @Spec
     CommandSpec spec;
@@ -72,17 +75,19 @@ public class StarterCli implements Callable<Integer> {
     boolean json;
 
     private final GeneratorOptions options;
-    private final Jsonb jsonb;
+    private final Jsonb jsonb = JsonbBuilder.create(new JsonbConfig().withFormatting(true));
 
     /// What a successful run prints: text, or with `--json`, the record itself.
     public sealed interface Result {
         /// A created project, and the command that builds and verifies it.
         // JSON-B reads the records reflectively, which a native image only allows when registered
         @RegisterForReflection
+        @JsonbPropertyOrder({"projectDir", "nextStep"})
         record Created(String projectDir, String nextStep) implements Result { }
 
         /// A project that would be created, and the commands that download, unpack, then build and verify it.
         @RegisterForReflection
+        @JsonbPropertyOrder({"projectDir", "curlCommand", "unpackCommand", "nextStep"})
         record DryRun(String projectDir, String curlCommand, String unpackCommand, String nextStep) implements Result { }
     }
 
@@ -110,9 +115,10 @@ public class StarterCli implements Callable<Integer> {
         if (dryRun) {
             String curlCommand = DownloadRequest.curlCommand(
                     DownloadRequest.url(downloadUrl.toString(), parameters), options.artifact());
-            String unpackCommand = UNPACK.formatted(DownloadRequest.quoteIfNeeded(options.artifact() + ".zip"),
-                    DownloadRequest.quoteIfNeeded(projectDir.getParent().toString()),
-                    DownloadRequest.quoteIfNeeded(projectDir.resolve("mvnw").toString()));
+            Path parentDir = projectDir.getParent();
+            String unpackDir = DownloadRequest.quoteIfNeeded(parentDir.toString());
+            String unpackCommand = (Files.exists(parentDir) ? "" : MAKE_DIR.formatted(unpackDir))
+                    + UNPACK.formatted(DownloadRequest.quoteIfNeeded(options.artifact() + ".zip"), unpackDir);
             print(new Result.DryRun(projectDir.toString(), curlCommand, unpackCommand, nextStep));
             return 0;
         }

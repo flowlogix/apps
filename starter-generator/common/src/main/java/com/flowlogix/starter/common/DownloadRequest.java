@@ -90,12 +90,12 @@ public class DownloadRequest {
         return Stream.concat(Stream.of("jstarter"), parameters.entrySet().stream()
                 .filter(parameter -> parameter.getValue() != null && !parameter.getValue().isBlank())
                 .map(parameter -> "--%s=%s".formatted(StarterParameters.optionName(parameter.getKey()),
-                        optionValue(parameter.getValue().trim())))).collect(Collectors.joining(" "));
+                        quoteIfNeeded(parameter.getValue().trim())))).collect(Collectors.joining(" "));
     }
 
-    /** Quotes a value only if it needs it. */
-    private static String optionValue(String value) {
-        return value.matches("[A-Za-z0-9._-]+") ? value : shellQuote(value);
+    /** Quotes a value for a command to paste, only if it needs it. */
+    public static String quoteIfNeeded(String value) {
+        return value.matches("[A-Za-z0-9._/-]+") ? value : shellQuote(value);
     }
 
     /**

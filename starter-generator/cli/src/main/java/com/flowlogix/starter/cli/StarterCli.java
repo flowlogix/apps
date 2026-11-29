@@ -18,9 +18,9 @@ package com.flowlogix.starter.cli;
 import com.flowlogix.starter.cli.GeneratorClient.GeneratorException;
 import com.flowlogix.starter.common.DownloadRequest;
 import io.quarkus.picocli.runtime.annotations.TopCommand;
-import jakarta.json.bind.JsonbBuilder;
+import io.quarkus.runtime.annotations.RegisterForReflection;
+import jakarta.json.bind.Jsonb;
 import lombok.RequiredArgsConstructor;
-import lombok.SneakyThrows;
 import org.eclipse.microprofile.config.ConfigProvider;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.IVersionProvider;
@@ -50,6 +50,8 @@ import java.util.concurrent.Callable;
 @RequiredArgsConstructor
 public class StarterCli implements Callable<Integer> {
     private static final String NEXT_STEP = "cd %s && ./mvnw verify";
+    // unzip creates only one level of directories, and does not restore the executable permission of mvnw
+    private static final String UNPACK = "mkdir -p %2$s && unzip -q %1$s -d %2$s && rm %1$s && chmod +x %3$s";
 
     @Spec
     CommandSpec spec;
@@ -66,10 +68,23 @@ public class StarterCli implements Callable<Integer> {
     boolean dryRun;
 
     @Option(names = "--json", description = "On success, print only a JSON object with the project directory "
-            + "and the next step, for programs reading the output")
+            + "and the next step, and with --dry-run, the commands that download and unpack it, for programs reading the output")
     boolean json;
 
     private final GeneratorOptions options;
+    private final Jsonb jsonb;
+
+    /// What a successful run prints: text, or with `--json`, the record itself.
+    public sealed interface Result {
+        /// A created project, and the command that builds and verifies it.
+        // JSON-B reads the records reflectively, which a native image only allows when registered
+        @RegisterForReflection
+        record Created(String projectDir, String nextStep) implements Result { }
+
+        /// A project that would be created, and the commands that download, unpack, then build and verify it.
+        @RegisterForReflection
+        record DryRun(String projectDir, String curlCommand, String unpackCommand, String nextStep) implements Result { }
+    }
 
     /** Reports the version of the build. */
     static class BuildVersion implements IVersionProvider {
@@ -81,7 +96,6 @@ public class StarterCli implements Callable<Integer> {
     }
 
     @Override
-    @SneakyThrows
     public Integer call() {
         Path projectDir = outputDir.resolve(options.artifact()).toAbsolutePath().normalize();
         if (Files.exists(projectDir)) {
@@ -90,11 +104,16 @@ public class StarterCli implements Callable<Integer> {
             return 1;
         }
 
+        String nextStep = NEXT_STEP.formatted(DownloadRequest.quoteIfNeeded(projectDir.toString()));
         Map<String, String> parameters = options.parameters();
         URI downloadUrl = URI.create(DownloadRequest.endpoint(generatorUrl.toString()));
         if (dryRun) {
-            spec.commandLine().getOut().println(DownloadRequest.curlCommand(
-                    DownloadRequest.url(downloadUrl.toString(), parameters), options.artifact()));
+            String curlCommand = DownloadRequest.curlCommand(
+                    DownloadRequest.url(downloadUrl.toString(), parameters), options.artifact());
+            String unpackCommand = UNPACK.formatted(DownloadRequest.quoteIfNeeded(options.artifact() + ".zip"),
+                    DownloadRequest.quoteIfNeeded(projectDir.getParent().toString()),
+                    DownloadRequest.quoteIfNeeded(projectDir.resolve("mvnw").toString()));
+            print(new Result.DryRun(projectDir.toString(), curlCommand, unpackCommand, nextStep));
             return 0;
         }
 
@@ -110,22 +129,14 @@ public class StarterCli implements Callable<Integer> {
             // 2 only for a rejection, so that it keeps meaning invalid input
             return e.isRejected() ? 2 : 1;
         }
-        String nextStep = NEXT_STEP.formatted(projectDir);
-        if (json) {
-            try (var jsonb = JsonbBuilder.create()) {
-                spec.commandLine().getOut().println(jsonb.toJson(new Created(projectDir.toString(), nextStep)));
-            }
-        } else {
-            spec.commandLine().getOut().printf("Created %s%n  %s%n", projectDir, nextStep);
-        }
+        print(new Result.Created(projectDir.toString(), nextStep));
         return 0;
     }
 
-    /**
-     * The result of a successful generation, as printed with {@code --json}.
-     *
-     * @param projectDir absolute path of the created project
-     * @param nextStep command that builds and verifies the project
-     */
-    public record Created(String projectDir, String nextStep) { }
+    private void print(Result result) {
+        spec.commandLine().getOut().println(json ? jsonb.toJson(result) : switch (result) {
+            case Result.Created(var projectDir, var nextStep) -> "Created %s%n  %s".formatted(projectDir, nextStep);
+            case Result.DryRun(_, var curlCommand, _, _) -> curlCommand;
+        });
+    }
 }

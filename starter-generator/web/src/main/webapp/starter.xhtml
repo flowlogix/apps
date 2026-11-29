@@ -232,9 +232,8 @@
 
         <div class="text-center mt-2">
             <h:form id="resetForm">
-                <p:commandButton id="reset" value="Reset Fields" ajax="false" process="@this"
-                                 actionListener="#{archetype.resetSession}" icon="pi pi-refresh" styleClass="mr-2">
-                </p:commandButton>
+                <p:commandButton id="reset" value="Reset Fields" process="@this" update=":starterForm" resetValues="true"
+                                 action="#{archetype.resetFields}" icon="pi pi-refresh" styleClass="mr-2"/>
             </h:form>
         </div>
     </div>

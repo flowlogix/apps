@@ -162,7 +162,8 @@ class StarterPageIT {
 
     @Test
     void resetFields() {
-        page.getArtifact().sendKeys("myapp");
+        // Waits for its delayed request, which must not overlap with the reset
+        guardAjax(page.getArtifact()).sendKeys("myapp");
         page.toggleFeature("useShiro");
         assertThat(page.curlCommand()).contains("artifact=myapp", "useShiro=false");
 

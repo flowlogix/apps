@@ -29,7 +29,6 @@ import jakarta.ws.rs.core.MediaType;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Delegate;
-import lombok.extern.slf4j.Slf4j;
 import org.omnifaces.util.Faces;
 import org.primefaces.model.DefaultStreamedContent;
 import org.primefaces.model.StreamedContent;
@@ -48,44 +47,90 @@ import static com.flowlogix.starter.common.StarterParameters.defaultValue;
 import static com.flowlogix.starter.common.StarterParameters.GROUP;
 import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPE;
 
-@Slf4j
 @Named("archetype")
 @SessionScoped
-@Getter @Setter
 public class ArchetypeCustomizer implements Serializable {
     @Serial
-    private static final long serialVersionUID = 3L;
+    private static final long serialVersionUID = 4L;
 
     @Inject
     @Delegate
     ArchetypeCache cache;
 
     private final WarmupBudget warmupBudget = new WarmupBudget();
+    @Delegate
+    private Fields fields = new Fields();
 
     private enum BaseType {
         BASE, INFRA, PAYARA, GLASSFISH, QUARKUS
     }
 
-    @Pattern(regexp = "^(?!.*(?:\\.{2}|/)).*$", message = "Invalid path: Path traversal attempt detected")
-    private String artifact = "";
-    private String group = "";
-    private String projectName = "";
-    private String packageName = "";
-    // initial choices are the generator's defaults, so the page, the CLI and a bare request agree
-    private BaseType baseType = BaseType.valueOf(defaultValue("baseType").toUpperCase());
-    private String packagingType = defaultValue(PACKAGING_TYPE);
-    private String otherPackagingType = "";
-    private String version;
-    private String archetypeVersion;
+    /// What the user chose on the page.
+    @Getter @Setter
+    public static class Fields implements Serializable {
+        @Serial
+        private static final long serialVersionUID = 1L;
 
-    private boolean useShiro = flag("useShiro");
-    private boolean useAgenticAI = flag("useAgenticAI");
-    private boolean useOmniFaces = flag("useOmniFaces");
-    private boolean usePrimeFaces = flag("usePrimeFaces");
-    private boolean useLazyModel = flag("useLazyModel");
-    private boolean useMavenCache = flag("useMavenCache");
-    private boolean useCodeCoverage = flag("useCodeCoverage");
-    private boolean useArquillianGraphene = flag("useArquillianGraphene");
+        private String artifact = "";
+        private String group = "";
+        private String projectName = "";
+        private String packageName = "";
+        // initial choices are the generator's defaults, so the page, the CLI and a bare request agree
+        private BaseType baseType = BaseType.valueOf(defaultValue("baseType").toUpperCase());
+        private String packagingType = defaultValue(PACKAGING_TYPE);
+        private String otherPackagingType = "";
+        private String version;
+        private String archetypeVersion;
+
+        private boolean useShiro = flag("useShiro");
+        private boolean useAgenticAI = flag("useAgenticAI");
+        private boolean useOmniFaces = flag("useOmniFaces");
+        private boolean usePrimeFaces = flag("usePrimeFaces");
+        private boolean useLazyModel = flag("useLazyModel");
+        private boolean useMavenCache = flag("useMavenCache");
+        private boolean useCodeCoverage = flag("useCodeCoverage");
+        private boolean useArquillianGraphene = flag("useArquillianGraphene");
+
+        public List<Parameter> getParameters(boolean forCurl) {
+            return List.of(
+                    new Parameter(forCurl ? GROUP : "groupId", group.toLowerCase()),
+                    new Parameter(forCurl ? ARTIFACT : "artifactId", artifact.toLowerCase()),
+                    new Parameter("projectName", projectName),
+                    new Parameter("package", packageName.toLowerCase()),
+                    new Parameter("baseType", baseType.name().toLowerCase()),
+                    new Parameter(PACKAGING_TYPE, processPackagingType()),
+                    new Parameter("version", version),
+                    new Parameter("archetypeVersion", archetypeVersion),
+                    new Parameter("useShiro", Boolean.toString(useShiro)),
+                    new Parameter("useAgenticAI", Boolean.toString(useAgenticAI)),
+                    new Parameter("useOmniFaces", Boolean.toString(useOmniFaces)),
+                    new Parameter("usePrimeFaces", Boolean.toString(usePrimeFaces)),
+                    new Parameter("useLazyModel", Boolean.toString(useLazyModel)),
+                    new Parameter("useMavenCache", Boolean.toString(useMavenCache)),
+                    new Parameter("useCodeCoverage", Boolean.toString(useCodeCoverage)),
+                    new Parameter("useArquillianGraphene", Boolean.toString(useArquillianGraphene))
+            );
+        }
+
+        /// Whether the page offers a packaging choice. Quarkus projects always use quarkus packaging.
+        public boolean isPackagingSelectable() {
+            return baseType != BaseType.QUARKUS;
+        }
+
+        private String processPackagingType() {
+            return switch (packagingType) {
+                case "other" -> otherPackagingType.toLowerCase();
+                case null -> "";
+                default -> packagingType.toLowerCase();
+            };
+        }
+    }
+
+    // here rather than in Fields, because validation looks for it on the bean that the page uses
+    @Pattern(regexp = "^(?!.*(?:\\.{2}|/)).*$", message = "Invalid path: Path traversal attempt detected")
+    public String getArtifact() {
+        return fields.artifact;
+    }
 
     public StreamedContent getDownload() {
         return switch (cache.download(getParameters(false))) {
@@ -94,7 +139,7 @@ public class ArchetypeCustomizer implements Serializable {
                 yield null;
             }
             case ArchetypeCache.Result.Download download -> DefaultStreamedContent.builder()
-                    .name("%s.zip".formatted(artifact.isBlank() ? DEFAULT_ARTIFACT : artifact.toLowerCase().trim()))
+                    .name("%s.zip".formatted(getArtifact().isBlank() ? DEFAULT_ARTIFACT : getArtifact().toLowerCase().trim()))
                     .contentType(MediaType.APPLICATION_OCTET_STREAM)
                     .writer(download::write)
                     .build();
@@ -105,43 +150,9 @@ public class ArchetypeCustomizer implements Serializable {
         cache.warm(getParameters(false), warmupBudget);
     }
 
-    private List<Parameter> getParameters(boolean forCurl) {
-        return List.of(
-                new Parameter(forCurl ? GROUP : "groupId", group.toLowerCase()),
-                new Parameter(forCurl ? ARTIFACT : "artifactId", artifact.toLowerCase()),
-                new Parameter("projectName", projectName),
-                new Parameter("package", packageName.toLowerCase()),
-                new Parameter("baseType", baseType.name().toLowerCase()),
-                new Parameter(PACKAGING_TYPE, processPackagingType()),
-                new Parameter("version", version),
-                new Parameter("archetypeVersion", archetypeVersion),
-                new Parameter("useShiro", Boolean.toString(useShiro)),
-                new Parameter("useAgenticAI", Boolean.toString(useAgenticAI)),
-                new Parameter("useOmniFaces", Boolean.toString(useOmniFaces)),
-                new Parameter("usePrimeFaces", Boolean.toString(usePrimeFaces)),
-                new Parameter("useLazyModel", Boolean.toString(useLazyModel)),
-                new Parameter("useMavenCache", Boolean.toString(useMavenCache)),
-                new Parameter("useCodeCoverage", Boolean.toString(useCodeCoverage)),
-                new Parameter("useArquillianGraphene", Boolean.toString(useArquillianGraphene))
-        );
-    }
-
-    /// Whether the page offers a packaging choice. Quarkus projects always use quarkus packaging.
-    public boolean isPackagingSelectable() {
-        return baseType != BaseType.QUARKUS;
-    }
-
     /// Whether a parameter applies to the chosen base type, so the commands leave out those that do not.
     private boolean isApplicable(Parameter parameter) {
         return isPackagingSelectable() || !PACKAGING_TYPE.equals(parameter.key());
-    }
-
-    private String processPackagingType() {
-        return switch (packagingType) {
-            case "other" -> otherPackagingType.toLowerCase();
-            case null -> "";
-            default -> packagingType.toLowerCase();
-        };
     }
 
     private static boolean flag(String property) {
@@ -169,7 +180,7 @@ public class ArchetypeCustomizer implements Serializable {
                 : Faces.getRequestBaseURL();
         return DownloadRequest.curlCommand(DownloadRequest.url(
                 DownloadRequest.endpoint(baseURL.toString()), customizedParameters()),
-                artifact.isBlank() ? DEFAULT_ARTIFACT : artifact.toLowerCase().trim());
+                getArtifact().isBlank() ? DEFAULT_ARTIFACT : getArtifact().toLowerCase().trim());
     }
 
     public String getMavenCommand() {
@@ -178,9 +189,8 @@ public class ArchetypeCustomizer implements Serializable {
                 .filter(this::isApplicable).toList(), null));
     }
 
-    public void resetSession() {
-        log.debug("Resetting session");
-        Faces.invalidateSession();
-        Faces.redirect(Faces.getRequestURI());
+    /// Keeps the session, which other requests may be using.
+    public void resetFields() {
+        fields = new Fields();
     }
 }

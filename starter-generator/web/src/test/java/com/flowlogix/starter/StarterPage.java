@@ -25,7 +25,6 @@ import org.openqa.selenium.support.FindBy;
 import java.net.URL;
 import java.util.List;
 import static org.jboss.arquillian.graphene.Graphene.guardAjax;
-import static org.jboss.arquillian.graphene.Graphene.guardHttp;
 import static org.jboss.arquillian.graphene.Graphene.guardNoRequest;
 import static org.jboss.arquillian.graphene.Graphene.waitGui;
 
@@ -126,7 +125,7 @@ public class StarterPage {
     }
 
     public void reset() {
-        guardHttp(resetButton).click();
+        guardAjax(resetButton).click();
     }
 
     public void selectBaseType(String label) {

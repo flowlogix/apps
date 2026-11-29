@@ -80,7 +80,31 @@ public class DownloadRequest {
      * The request as a curl command, which saves the archive under the artifact id.
      */
     public static String curlCommand(String url, String artifactId) {
-        return "curl -o \"%s.zip\" \"%s\"".formatted(artifactId, url);
+        return "curl -o %s \"%s\"".formatted(shellQuote(artifactId + ".zip"), url);
+    }
+
+    /**
+     * The equivalent JStarter command line. Blank parameters are left out, so the generator applies its own defaults to them.
+     */
+    public static String jstarterCommand(Map<String, String> parameters) {
+        return Stream.concat(Stream.of("jstarter"), parameters.entrySet().stream()
+                .filter(parameter -> parameter.getValue() != null && !parameter.getValue().isBlank())
+                .map(parameter -> "--%s=%s".formatted(StarterParameters.optionName(parameter.getKey()),
+                        optionValue(parameter.getValue().trim())))).collect(Collectors.joining(" "));
+    }
+
+    /** Quotes a value only if it needs it. */
+    private static String optionValue(String value) {
+        return value.matches("[A-Za-z0-9._-]+") ? value : shellQuote(value);
+    }
+
+    /**
+     * Quotes a value for a command to paste. Double quotes work in every shell, Windows ones included, but do not
+     * protect characters that POSIX shells expand inside them. Values with those get single quotes instead.
+     */
+    public static String shellQuote(String value) {
+        return value.matches("[^\"$`\\\\!]+") ? "\"%s\"".formatted(value)
+                : "'%s'".formatted(value.replace("'", "'\\''"));
     }
 
     /** Percent-encodes a matrix parameter value; in a path, '+' would not mean a space. */

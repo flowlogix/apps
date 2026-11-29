@@ -148,18 +148,27 @@ public class ArchetypeCustomizer implements Serializable {
         return Boolean.parseBoolean(defaultValue(property));
     }
 
-    public String getCurlCommand() throws MalformedURLException {
+    /// The choices that differ from the generator's defaults.
+    private Map<String, String> customizedParameters() {
         var defaults = ArchetypeGenerator.defaults();
-        var parameters = getParameters(true).stream()
+        return getParameters(true).stream()
                 .filter(this::isApplicable)
                 .filter(parameter -> !Objects.equals(defaults.get(parameter.key()),
                         Objects.toString(parameter.value(), "").trim()))
-                .collect(LinkedHashMap<String, String>::new,
+                .collect(LinkedHashMap::new,
                         (map, parameter) -> map.put(parameter.key(), parameter.value()), Map::putAll);
+    }
+
+    public String getJstarterCommand() {
+        return DownloadRequest.jstarterCommand(customizedParameters());
+    }
+
+    public String getCurlCommand() throws MalformedURLException {
         var baseURL = Faces.isRequestSecure()
                 ? ShrinkWrapManipulator.toHttpsURL(URI.create(Faces.getRequestBaseURL()).toURL())
                 : Faces.getRequestBaseURL();
-        return DownloadRequest.curlCommand(DownloadRequest.url(DownloadRequest.endpoint(baseURL.toString()), parameters),
+        return DownloadRequest.curlCommand(DownloadRequest.url(
+                DownloadRequest.endpoint(baseURL.toString()), customizedParameters()),
                 artifact.isBlank() ? DEFAULT_ARTIFACT : artifact.toLowerCase().trim());
     }
 

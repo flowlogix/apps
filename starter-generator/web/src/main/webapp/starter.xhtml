@@ -186,15 +186,28 @@
             <div class="form-section">
                 <h3 class="mt-0 text-600">Command Generation</h3>
                 <div class="mb-3">
-                    <p:commandButton id="updateCommands" value="Update commands" update="@form, curlCommand, mavenCommand"
+                    <p:commandButton id="updateCommands" value="Update commands" update="@form, jstarterCommand, curlCommand, mavenCommand"
                                      action="#{archetype.warmCache}" validateClient="true"
                                      icon="pi pi-refresh" styleClass="mr-2"/>
                 </div>
 
                 <div class="command-section">
+                    <h4>JStarter Command (<a href="https://docs.flowlogix.com/starter-cli#section-install"
+                                             target="_blank" rel="noopener">install the CLI</a>):</h4>
+                    <div id="jstarterContent">
+                        <p:outputLabel id="jstarterCommand" value="#{archetype.jstarterCommand}"/>
+                    </div>
+                    <div class="copy-area mt-2">
+                        <button class="ui-button ui-widget ui-corner-all ui-button-text-icon-left"
+                                onclick="copyToClipboard('jstarterContent', 'jstarterContentCopyFeedback'); return false">Copy</button>
+                        <span id="jstarterContentCopyFeedback" class="copy-feedback"/>
+                    </div>
+                </div>
+
+                <div class="command-section">
                     <h4>cURL Command:</h4>
                     <div id="curlContent">
-                        <p:outputLabel id="curlCommand" value="#{archetype.curlCommand}" escape="false"/>
+                        <p:outputLabel id="curlCommand" value="#{archetype.curlCommand}"/>
                     </div>
                     <div class="copy-area mt-2">
                         <button class="ui-button ui-widget ui-corner-all ui-button-text-icon-left"
@@ -206,7 +219,7 @@
                 <div class="command-section">
                     <h4>Maven Command:</h4>
                     <div id="mavenContent">
-                        <p:outputLabel id="mavenCommand" value="#{archetype.mavenCommand}" escape="false"/>
+                        <p:outputLabel id="mavenCommand" value="#{archetype.mavenCommand}"/>
                     </div>
                     <div class="copy-area mt-2">
                         <button class="ui-button ui-widget ui-corner-all ui-button-text-icon-left"

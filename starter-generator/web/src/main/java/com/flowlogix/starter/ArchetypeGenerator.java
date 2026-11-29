@@ -113,8 +113,8 @@ public class ArchetypeGenerator {
     public static List<String> generateMavenCommandLine(List<Parameter> inputParameters, String projectDirectory) {
         return Stream.concat(Stream.of("mvn", "archetype:generate"),
                 extractParameters(inputParameters, projectDirectory).entrySet().stream()
-                        .map(entry -> (projectDirectory != null ? "-D%s=%s" : "-D%s=\"%s\"")
-                        .formatted(entry.getKey(), entry.getValue()))).toList();
+                        .map(entry -> "-D%s=%s".formatted(entry.getKey(), projectDirectory != null
+                                ? entry.getValue() : DownloadRequest.shellQuote(entry.getValue())))).toList();
     }
 
     static String cacheKey(List<Parameter> inputParameters) {

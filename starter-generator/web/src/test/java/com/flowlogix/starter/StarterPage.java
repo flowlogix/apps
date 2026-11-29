@@ -78,6 +78,9 @@ public class StarterPage {
     @FindBy(id = "resetForm:reset")
     private WebElement resetButton;
 
+    @FindBy(id = "starterForm:jstarterCommand")
+    private WebElement jstarterCommandLabel;
+
     @FindBy(id = "starterForm:curlCommand")
     private WebElement curlCommandLabel;
 
@@ -97,6 +100,10 @@ public class StarterPage {
 
     public List<WebElement> textInputs() {
         return List.of(artifact, group, projectName, packageName, version, archetypeVersion);
+    }
+
+    public String jstarterCommand() {
+        return jstarterCommandLabel.getText();
     }
 
     public String curlCommand() {

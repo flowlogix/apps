@@ -52,6 +52,16 @@ public class StarterParameters {
             "usePrimeFaces", "true",
             "useLazyModel", "true");
 
+    // --version prints the version of the command line itself
+    private static final Map<String, String> RENAMED_OPTIONS = Map.of("version", "projectVersion");
+
+    /**
+     * Name of the JStarter command line option that sets a parameter.
+     */
+    public static String optionName(String parameter) {
+        return RENAMED_OPTIONS.getOrDefault(parameter, parameter);
+    }
+
     /**
      * The value the generator uses for a property that is left out: its own default, or else the archetype's.
      */

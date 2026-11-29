@@ -16,6 +16,8 @@
 package com.flowlogix.starter.common;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -57,4 +59,26 @@ class DownloadRequestTest {
                 DownloadRequest.url("https://example.com/sg/generate/", Map.of()));
     }
 
+    @Test
+    void jstarterCommandLeavesOutBlankParametersAndRenamesVersion() {
+        var parameters = new LinkedHashMap<String, String>();
+        parameters.put("group", " ");
+        parameters.put("artifact", " my-app ");
+        parameters.put("projectName", "My App");
+        parameters.put("version", "2.0");
+        parameters.put("archetypeVersion", null);
+
+        assertEquals("jstarter --artifact=my-app --projectName=\"My App\" --projectVersion=2.0",
+                DownloadRequest.jstarterCommand(parameters));
+    }
+
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '|', value = {
+            "Bob's App, \"Bob's App\"",
+            "Say \"Hi\", 'Say \"Hi\"'",
+            "Bob's $HOME, 'Bob'\\''s $HOME'"
+    })
+    void jstarterCommandQuotesForTheShell(String value, String quoted) {
+        assertEquals("jstarter --projectName=" + quoted, DownloadRequest.jstarterCommand(Map.of("projectName", value)));
+    }
 }

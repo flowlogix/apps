@@ -49,8 +49,6 @@ import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPE;
  */
 @ApplicationScoped
 class GeneratorOptions {
-    // --version prints the version of the command line itself
-    private static final Map<String, String> RENAMED = Map.of("version", "projectVersion");
     /// Flags that stand for a value of a parameter, such as `--war` for `--packagingType=war`
     private static final Map<String, List<String>> ALIASES = Map.of(
             PACKAGING_TYPE, List.of("jar", "war", "ear"),
@@ -125,12 +123,8 @@ class GeneratorOptions {
         return Objects.requireNonNullElse(value(ARTIFACT), DEFAULT_ARTIFACT);
     }
 
-    static String optionName(String property) {
-        return RENAMED.getOrDefault(property, property);
-    }
-
     private static OptionSpec.Builder option(ParameterDescriptor parameter, String shownDefault) {
-        var option = OptionSpec.builder("--" + optionName(parameter.key()))
+        var option = OptionSpec.builder("--" + StarterParameters.optionName(parameter.key()))
                 .type(parameter.flag() ? Boolean.class : String.class).description(description(parameter, shownDefault));
         return parameter.flag() ? option.arity("0..1").fallbackValue(Boolean.TRUE.toString())
                 .paramLabel("<true|false>") : option.paramLabel("<value>");

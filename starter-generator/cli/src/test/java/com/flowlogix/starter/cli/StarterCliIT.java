@@ -135,7 +135,7 @@ class StarterCliIT {
 
             assertThat(result.exitCode()).as(result.getErrorOutput()).isZero();
             assertThat(ArchetypeMetadata.properties()).isNotEmpty().allSatisfy(property ->
-                    assertThat(help).contains("--" + GeneratorOptions.optionName(property.key())));
+                    assertThat(help).contains("--" + StarterParameters.optionName(property.key())));
             assertThat(help).containsPattern("--packagingType=<value>\\s+default: ear")
                     .containsPattern("--useShiro\\[=<true\\|false>]\\s+default: false")
                     .containsPattern("--shiroVersion=<value>\\s+default: server-shiro")

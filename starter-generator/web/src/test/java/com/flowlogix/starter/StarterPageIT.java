@@ -67,6 +67,7 @@ class StarterPageIT {
         assertThat(page.curlCommand())
                 .as("Default curl uses the bare endpoint without redundant parameters or a trailing slash")
                 .isEqualTo("curl -o \"starter.zip\" \"%sapi/generate\"".formatted(baseURL));
+        assertThat(page.jstarterCommand()).as("Default command has no redundant options").isEqualTo("jstarter");
         assertThat(page.mavenCommand())
                 .as("Direct Maven invocation retains the generator's defaults")
                 .startsWith("mvn archetype:generate ")
@@ -90,6 +91,9 @@ class StarterPageIT {
         assertThat(page.curlCommand()).contains("-o \"myapp.zip\"",
                 "group=com.acme", "artifact=myapp", "projectName=My%20App", "package=com.acme.myapp",
                 "version=2.0", "archetypeVersion=154");
+        assertThat(page.jstarterCommand()).startsWith("jstarter ").contains("--group=com.acme",
+                "--artifact=myapp", "--projectName=\"My App\"", "--package=com.acme.myapp",
+                "--projectVersion=2.0", "--archetypeVersion=154");
         assertThat(page.mavenCommand()).contains("-DarchetypeVersion=\"154\"", "-DgroupId=\"com.acme\"",
                 "-DartifactId=\"myapp\"", "-DprojectName=\"My App\"", "-Dpackage=\"com.acme.myapp\"",
                 "-Dversion=\"2.0\"");
@@ -135,6 +139,16 @@ class StarterPageIT {
         page.toggleFeature("useShiro");
         assertThat(page.curlCommand()).as("Restoring a default removes its curl parameter")
                 .doesNotContain("useShiro=").contains("useAgenticAI=false");
+    }
+
+    @Test
+    void commandsAreEscaped() {
+        page.getProjectName().sendKeys("<b>$(id)");
+        page.getArtifact().sendKeys("<i>$(id)");
+        page.updateCommands();
+        assertThat(page.jstarterCommand()).contains("--projectName='<b>$(id)'", "--artifact='<i>$(id)'");
+        assertThat(page.curlCommand()).contains("-o '<i>$(id).zip'");
+        assertThat(page.mavenCommand()).contains("-DprojectName='<b>$(id)'", "-DartifactId='<i>$(id)'");
     }
 
     @Test

@@ -1,5 +1,5 @@
 .command-section {
-    #curlContent, #mavenContent {
+    #jstarterContent, #curlContent, #mavenContent {
         background-color: #f8f9fa;
         border: 1px solid #dee2e6;
         border-radius: var(--border-radius-sm);
@@ -49,7 +49,7 @@
 
 @media (min-width: 768px) {
     .command-section {
-        #curlContent, #mavenContent {
+        #jstarterContent, #curlContent, #mavenContent {
             padding: 0.5rem;
             margin: 0.2rem 0;
             font-size: 0.75rem;

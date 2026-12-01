@@ -109,8 +109,8 @@ public class StarterCli implements Callable<Integer> {
     public Integer call() {
         Path projectDir = outputDir.resolve(options.artifact()).toAbsolutePath().normalize();
         if (Files.exists(projectDir)) {
-            spec.commandLine().getErr().printf("Directory '%s' already exists. "
-                    + "Choose another --artifact or --output-dir.%n", projectDir);
+            GeneratorOptions.error(spec.commandLine(), "Directory '%s' already exists. "
+                    .formatted(projectDir) + "Choose another --artifact or --output-dir.");
             return 1;
         }
 
@@ -136,7 +136,7 @@ public class StarterCli implements Callable<Integer> {
             new GeneratorClient(URI.create(DownloadRequest.apiEndpoint(generatorUrl.toString())))
                     .generate(parameters, projectDir);
         } catch (GeneratorException e) {
-            spec.commandLine().getErr().println(e.getMessage());
+            GeneratorOptions.error(spec.commandLine(), e.getMessage());
             // 2 only for a rejection, so that it keeps meaning invalid input
             return e.isRejected() ? 2 : 1;
         }

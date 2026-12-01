@@ -25,6 +25,10 @@ import io.quarkus.picocli.runtime.PicocliCommandLineFactory;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import picocli.CommandLine;
+import picocli.CommandLine.Help.Ansi;
+import picocli.CommandLine.Help.Ansi.IStyle;
+import picocli.CommandLine.Help.Ansi.Style;
+import picocli.CommandLine.Help.ColorScheme;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Model.OptionSpec;
 import picocli.CommandLine.ParseResult;
@@ -56,6 +60,18 @@ class GeneratorOptions {
     private final Map<String, OptionSpec> options = new LinkedHashMap<>();
     private final Map<String, Map<String, OptionSpec>> aliases = new LinkedHashMap<>();
 
+    /// From the 256-color palette, because the named colors vary by terminal: yellow, the picocli default for options,
+    /// can be brown, and blue can be too dark for a dark background
+    private enum Color {
+        BLUE("33"), GREEN("71"), ORANGE("208"), RED("196");
+
+        final IStyle style;
+
+        Color(String paletteIndex) {
+            style = Style.fg(paletteIndex);
+        }
+    }
+
     @Produces
     CommandLine commandLine(PicocliCommandLineFactory factory) {
         // defaults are only shown, so that an omitted option is left to the server, like the archetype properties
@@ -72,6 +88,10 @@ class GeneratorOptions {
                 option(ParameterDescriptor.of(property, StarterParameters.defaultValue(property)), null).build()));
 
         CommandLine commandLine = factory.create();
+        commandLine.setColorScheme(new ColorScheme.Builder(Ansi.AUTO).commands(Style.bold)
+                .options(Style.bold, Color.BLUE.style).parameters(Style.bold, Color.BLUE.style)
+                .optionParams(Color.GREEN.style)
+                .errors(Style.bold, Color.RED.style).stackTraces(Style.italic).build());
         commandLine.setOptionsCaseInsensitive(true);
         options.values().forEach(commandLine.getCommandSpec()::addOption);
         ALIASES.forEach((parameter, values) -> values.forEach(value -> {
@@ -144,14 +164,14 @@ class GeneratorOptions {
             return result;
         }
         if (help && isArchetypeVersionSelected()) {
-            commandLine.getErr().println("Warning: defaults omitted for an explicitly selected archetype version.");
+            warn(commandLine, "defaults omitted for an explicitly selected archetype version.");
             return result;
         }
         URI endpoint = endpoint(commandLine.getCommand());
         try {
             addServerParameters(commandLine.getCommandSpec(), new GeneratorClient(endpoint).parameters());
         } catch (GeneratorException e) {
-            commandLine.getErr().println("Warning: server parameters unavailable at " + endpoint
+            warn(commandLine, "server parameters unavailable at " + endpoint
                     + DownloadRequest.PARAMETERS_PATH + "; using the options built into this version: " + e.getMessage());
         }
         if (help) {
@@ -168,7 +188,7 @@ class GeneratorOptions {
      */
     private int printHelpAsJson(CommandLine commandLine, StarterCli command) {
         if (isArchetypeVersionSelected()) {
-            commandLine.getErr().println("The defaults of an explicitly selected archetype version are not available.");
+            error(commandLine, "The defaults of an explicitly selected archetype version are not available.");
             return 1;
         }
         var help = new LinkedHashMap<String, HelpOption>();
@@ -181,11 +201,20 @@ class GeneratorOptions {
                     help.put(StarterParameters.optionName(parameter.key()), new HelpOption(parameter.defaultValue(),
                             parameter.validationRegex(), parameter.flag() ? true : null)));
         } catch (GeneratorException e) {
-            commandLine.getErr().println(e.getMessage());
+            error(commandLine, e.getMessage());
             return 1;
         }
         commandLine.getOut().println(command.jsonb.toJson(help));
         return 0;
+    }
+
+    static void error(CommandLine commandLine, String message) {
+        commandLine.getErr().println(commandLine.getColorScheme().errorText(message));
+    }
+
+    private static void warn(CommandLine commandLine, String message) {
+        commandLine.getErr().println(commandLine.getColorScheme().apply("Warning: " + message,
+                List.of(Style.bold, Color.ORANGE.style)));
     }
 
     private boolean isArchetypeVersionSelected() {

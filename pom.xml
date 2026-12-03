@@ -13,7 +13,7 @@
     <parent>
         <groupId>com.flowlogix</groupId>
         <artifactId>payara-pom</artifactId>
-        <version>154</version>
+        <version>155</version>
     </parent>
 
     <properties>
@@ -113,7 +113,7 @@
             <dependency>
                 <groupId>org.eclipse.microprofile</groupId>
                 <artifactId>microprofile</artifactId>
-                <version>7.1</version>
+                <version>7.2</version>
                 <scope>provided</scope>
                 <type>pom</type>
             </dependency>

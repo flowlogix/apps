@@ -24,7 +24,7 @@ import jakarta.ejb.TransactionAttributeType;
 import jakarta.inject.Inject;
 
 /**
- * Expires disk ZIPs using a deployment-scoped, nonpersistent EJB timer.
+ * Expires disk ZIPs and follows new releases of the archetype, using deployment-scoped, nonpersistent EJB timers.
  */
 @Startup
 @Singleton
@@ -32,9 +32,18 @@ import jakarta.inject.Inject;
 public class ArchetypeCacheLifecycle {
     @Inject
     ArchetypeCache cache;
+    @Inject
+    ArchetypeUpdater updater;
 
     @PostConstruct
     void warmDefaults() {
+        updateArchetype();
+    }
+
+    @Schedule(hour = "*", persistent = false)
+    public void updateArchetype() {
+        updater.update();
+        // projects already warmed are reused, so only a new archetype generates them again
         cache.warmDefaults();
     }
 

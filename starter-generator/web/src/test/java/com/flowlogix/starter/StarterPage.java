@@ -33,7 +33,7 @@ import static org.jboss.arquillian.graphene.Graphene.waitGui;
  */
 @Getter
 public class StarterPage {
-    static final List<String> FEATURES = ArchetypeMetadata.properties().stream()
+    static final List<String> FEATURES = ArchetypeMetadata.bundled().properties().stream()
             .filter(property -> property.key().startsWith("use"))
             .map(ArchetypeMetadata.Property::key).toList();
 

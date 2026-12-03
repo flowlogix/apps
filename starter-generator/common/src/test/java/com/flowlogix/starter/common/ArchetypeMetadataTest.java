@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ArchetypeMetadataTest {
     @Test
     void readsKeysDefaultsAndValidationPatterns() {
-        assertThat(ArchetypeMetadata.properties())
+        assertThat(ArchetypeMetadata.bundled().properties())
                 .contains(new Property("useShiro", "false", null))
                 .anySatisfy(property -> {
                     assertThat(property.key()).isEqualTo("baseType");

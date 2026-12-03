@@ -16,6 +16,7 @@
 package com.flowlogix.starter;
 
 import com.flowlogix.starter.ArchetypeGenerator.Parameter;
+import com.flowlogix.starter.common.ArchetypeMetadata;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
@@ -51,7 +52,9 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
+import static com.flowlogix.starter.common.StarterParameters.BASE_TYPE;
 import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPE;
 
 /**
@@ -61,13 +64,15 @@ import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPE;
 @ApplicationScoped
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ArchetypeCache {
-    /** Projects generated at startup and kept warm, by cache key. */
-    private static final Map<String, List<Parameter>> PINNED = Map.ofEntries(
-            pinned(PACKAGING_TYPE, "war"),
-            pinned(PACKAGING_TYPE, "jar"),
-            pinned("baseType", "quarkus"));
+    /** Projects generated at startup, and whenever the archetype is updated, and kept warm. */
+    private static final List<List<Parameter>> PINNED = List.of(
+            List.of(new Parameter(PACKAGING_TYPE, "war")),
+            List.of(new Parameter(PACKAGING_TYPE, "jar")),
+            List.of(new Parameter(BASE_TYPE, "quarkus")));
     @Inject
     ArchetypeGenerator generator;
+    @Inject
+    ArchetypeUpdater updater;
     @Inject
     @ConfigProperty(name = "com.flowlogix.starter.cache-hours", defaultValue = "4")
     long hours;
@@ -163,7 +168,7 @@ public class ArchetypeCache {
      * without waiting for them.
      */
     public void warmDefaults() {
-        inSequence(PINNED.values(), parameters -> warm(parameters, null));
+        inSequence(PINNED, parameters -> warm(parameters, null));
     }
 
     /// Runs `step` for each item once the previous one has finished, successfully or not, without waiting.
@@ -176,9 +181,10 @@ public class ArchetypeCache {
         return previous;
     }
 
-    private static Map.Entry<String, List<Parameter>> pinned(String key, String value) {
-        var parameters = List.of(new Parameter(key, value));
-        return Map.entry(ArchetypeGenerator.cacheKey(parameters), parameters);
+    /// Pinned projects by cache key, which includes the archetype version: those of an older one expire as usual
+    private static Map<String, List<Parameter>> pinned(ArchetypeMetadata archetype) {
+        return PINNED.stream().collect(Collectors.toMap(parameters -> ArchetypeGenerator.cacheKey(archetype, parameters),
+                Function.identity()));
     }
 
     public CompletableFuture<?> warm(List<Parameter> parameters, WarmupBudget budget) {
@@ -213,17 +219,19 @@ public class ArchetypeCache {
             throw new IllegalStateException("Archetype cache is closed");
         }
         evictExpired();
-        String key = ArchetypeGenerator.cacheKey(parameters);
+        // the same archetype for the key and the generation, even if it is updated in between
+        var archetype = updater.getArchetype();
+        String key = ArchetypeGenerator.cacheKey(archetype, parameters);
         log.debug("Requesting cached archetype ZIP for key '{}'", key);
         CachedZip existing = entries.get(key);
         if (existing != null) {
             return CompletableFuture.completedFuture(existing);
         }
-        return scheduleGeneration(key, parameters, allowGeneration);
+        return scheduleGeneration(key, archetype, parameters, allowGeneration);
     }
 
-    private CompletableFuture<CachedZip> scheduleGeneration(String key, List<Parameter> parameters,
-                                                            BooleanSupplier allowGeneration) {
+    private CompletableFuture<CachedZip> scheduleGeneration(String key, ArchetypeMetadata archetype,
+                                                            List<Parameter> parameters, BooleanSupplier allowGeneration) {
         var future = pending.get(key);
         if (future == null) {
             if (!allowGeneration.getAsBoolean()) {
@@ -234,7 +242,7 @@ public class ArchetypeCache {
             var result = future;
             var snapshot = List.copyOf(parameters);
             try {
-                executor.execute(() -> generate(key, snapshot, result));
+                executor.execute(() -> generate(key, archetype, snapshot, result));
             } catch (RuntimeException e) {
                 pending.remove(key);
                 throw e;
@@ -243,10 +251,11 @@ public class ArchetypeCache {
         return future;
     }
 
-    private void generate(String key, List<Parameter> parameters, CompletableFuture<CachedZip> future) {
+    private void generate(String key, ArchetypeMetadata archetype, List<Parameter> parameters,
+                          CompletableFuture<CachedZip> future) {
         CachedZip zip = null;
         try {
-            zip = generateZip(parameters);
+            zip = generateZip(archetype, parameters);
             cacheGenerated(key, zip, future);
         } catch (Exception e) {
             if (zip != null && zip.status == 0) {
@@ -290,9 +299,9 @@ public class ArchetypeCache {
         future.completeExceptionally(failure);
     }
 
-    private CachedZip generateZip(List<Parameter> parameters) throws IOException {
+    private CachedZip generateZip(ArchetypeMetadata archetype, List<Parameter> parameters) throws IOException {
         Path path = null;
-        try (var result = generator.generateArchetype(parameters)) {
+        try (var result = generator.generateArchetype(archetype, parameters)) {
             if (result.status() != 0) {
                 if (!result.suppressed()) {
                     log.warn("Archetype generation failed with status {}: {}", result.status(), result.output());
@@ -315,13 +324,15 @@ public class ArchetypeCache {
     @Synchronized
     void evictExpired() {
         Instant cutoff = clock.instant().minus(Duration.ofHours(hours));
+        var archetype = updater.getArchetype();
+        var pinned = pinned(archetype);
         List<String> expiredPinned = new ArrayList<>();
         var iterator = entries.entrySet().iterator();
         while (iterator.hasNext()) {
             var entry = iterator.next();
             CachedZip zip = entry.getValue();
             if (!zip.created.isAfter(cutoff)) {
-                if (PINNED.containsKey(entry.getKey())) {
+                if (pinned.containsKey(entry.getKey())) {
                     expiredPinned.add(entry.getKey());
                 } else {
                     zip.delete();
@@ -332,7 +343,7 @@ public class ArchetypeCache {
         if (warmupEnabled && !closed && refreshing.isDone() && !expiredPinned.isEmpty()) {
             // each step runs under this lock: generations complete only in synchronized methods
             refreshing = inSequence(expiredPinned, key -> closed ? CompletableFuture.completedFuture(null)
-                    : scheduleGeneration(key, PINNED.get(key), () -> true));
+                    : scheduleGeneration(key, archetype, pinned.get(key), () -> true));
         }
     }
 

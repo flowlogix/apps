@@ -176,14 +176,14 @@ class StarterCliIT {
             String help = result.getOutput();
 
             assertThat(result.exitCode()).as(result.getErrorOutput()).isZero();
-            assertThat(ArchetypeMetadata.properties()).isNotEmpty().allSatisfy(property ->
+            assertThat(ArchetypeMetadata.bundled().properties()).isNotEmpty().allSatisfy(property ->
                     assertThat(help).contains("--" + StarterParameters.optionName(property.key())));
             assertThat(help).containsPattern("--packagingType=<value>\\s+default: ear")
                     .containsPattern("--useShiro\\[=<true\\|false>]\\s+default: false")
                     .containsPattern("--shiroVersion=<value>\\s+default: server-shiro")
                     .contains("Base Java package (default: <group>.<artifact>)")
                     .doesNotContain("default: war", "default: true",
-                            "default: " + StarterParameters.defaultValue("shiroVersion"));
+                            "default: " + StarterParameters.defaultValue(ArchetypeMetadata.bundled(), "shiroVersion"));
             assertThat(generator.getRequests()).containsExactly("/sg/api/parameters");
         }
     }
@@ -197,7 +197,7 @@ class StarterCliIT {
             assertThat(result.getOutput()).contains("--shiroVersion=<value>", "--useShiro[=<true|false>]",
                             "must match base|infra|payara|glassfish|quarkus")
                     .doesNotContain("default: war", "default: true",
-                            "default: " + StarterParameters.defaultValue("shiroVersion"));
+                            "default: " + StarterParameters.defaultValue(ArchetypeMetadata.bundled(), "shiroVersion"));
             assertThat(result.getErrorOutput()).contains("Warning: server parameters unavailable",
                     "using the options built into this version");
         }

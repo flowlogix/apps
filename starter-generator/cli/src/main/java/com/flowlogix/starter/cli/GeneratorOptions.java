@@ -41,6 +41,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import static com.flowlogix.starter.common.StarterParameters.ARCHETYPE_VERSION;
 import static com.flowlogix.starter.common.StarterParameters.ARTIFACT;
+import static com.flowlogix.starter.common.StarterParameters.BASE_TYPE;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_ARTIFACT;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_GROUP;
 import static com.flowlogix.starter.common.StarterParameters.GROUP;
@@ -56,7 +57,7 @@ class GeneratorOptions {
     /// Flags that stand for a value of a parameter, such as `--war` for `--packagingType=war`
     private static final Map<String, List<String>> ALIASES = Map.of(
             PACKAGING_TYPE, List.of("jar", "war", "ear"),
-            "baseType", List.of("base", "infra", "quarkus"));
+            BASE_TYPE, List.of("base", "infra", "quarkus"));
     private final Map<String, OptionSpec> options = new LinkedHashMap<>();
     private final Map<String, Map<String, OptionSpec>> aliases = new LinkedHashMap<>();
 
@@ -84,7 +85,7 @@ class GeneratorOptions {
                 .description("Base Java package (default: <group>.<artifact>)"));
         add(ARCHETYPE_VERSION, OptionSpec.builder("--" + ARCHETYPE_VERSION).paramLabel("<version>")
                 .description("Version of the starter archetype"));
-        ArchetypeMetadata.properties().forEach(property -> options.put(property.key(),
+        ArchetypeMetadata.bundled().properties().forEach(property -> options.put(property.key(),
                 option(ParameterDescriptor.of(property, StarterParameters.defaultValue(property)), null).build()));
 
         CommandLine commandLine = factory.create();

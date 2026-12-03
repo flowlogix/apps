@@ -17,6 +17,7 @@ package com.flowlogix.starter.api;
 
 import com.flowlogix.starter.ArchetypeCache;
 import com.flowlogix.starter.ArchetypeGenerator;
+import com.flowlogix.starter.ArchetypeUpdater;
 import com.flowlogix.starter.ArchetypeGenerator.Parameter;
 import com.flowlogix.starter.common.ArchetypeMetadata;
 import com.flowlogix.starter.common.DownloadRequest;
@@ -58,13 +59,10 @@ import static com.flowlogix.starter.common.StarterParameters.PACKAGE;
 @Slf4j
 @Path("/")
 public class StarterResource {
-    // Allowlist of matrix parameters passed to the generator, mapped to generator parameter names
-    private static final Map<String, String> ALLOWED_PARAMETERS = allowedParameters();
-    // Values the archetype would accept but that would produce a broken project
-    private static final Map<String, Rule> RULES = rules();
-
     @Inject
     ArchetypeCache cache;
+    @Inject
+    ArchetypeUpdater updater;
     @Context
     UriInfo uriInfo;
 
@@ -72,9 +70,9 @@ public class StarterResource {
     @Path(DownloadRequest.PARAMETERS_PATH)
     @Produces(MediaType.APPLICATION_JSON)
     public List<ParameterDescriptor> parameters() {
-        var defaults = ArchetypeGenerator.defaults();
-        return ArchetypeMetadata.properties().stream()
-                .map(property -> ParameterDescriptor.of(property, defaults.get(property.key())))
+        var archetype = updater.getArchetype();
+        return archetype.properties().stream()
+                .map(property -> ParameterDescriptor.of(property, ArchetypeGenerator.defaults(archetype).get(property.key())))
                 .toList();
     }
 
@@ -98,25 +96,28 @@ public class StarterResource {
     private List<Parameter> parameters(String artifactId) {
         List<PathSegment> segments = uriInfo.getPathSegments();
         Map<String, List<String>> matrix = segments.isEmpty() ? Map.of() : segments.getLast().getMatrixParameters();
+        var archetype = updater.getArchetype();
+        var allowed = allowedParameters(archetype);
+        var rules = rules(archetype);
         return matrix.entrySet().stream()
-                .filter(entry -> ALLOWED_PARAMETERS.containsKey(entry.getKey()))
+                .filter(entry -> allowed.containsKey(entry.getKey()))
                 // repeated matrix parameters must not bypass validation
-                .map(entry -> parameter(entry.getKey(), ARTIFACT.equals(entry.getKey())
+                .map(entry -> parameter(allowed, rules, entry.getKey(), ARTIFACT.equals(entry.getKey())
                         ? artifactId : entry.getValue().getLast()))
                 .toList();
     }
 
-    private static Parameter parameter(String name, String value) {
-        Rule rule = RULES.get(name);
+    private static Parameter parameter(Map<String, String> allowed, Map<String, Rule> rules, String name, String value) {
+        Rule rule = rules.get(name);
         if (rule != null && !value.isBlank() && !rule.isValid().test(value)) {
             throw new ConstraintViolationException("Invalid %s '%s': %s".formatted(name, value, rule.expected()), Set.of());
         }
-        return new Parameter(ALLOWED_PARAMETERS.get(name), value);
+        return new Parameter(allowed.get(name), value);
     }
 
-    private static Map<String, String> allowedParameters() {
+    private static Map<String, String> allowedParameters(ArchetypeMetadata archetype) {
         // Properties declared by the archetype are the only safe pass-through names
-        return Stream.concat(ArchetypeMetadata.properties().stream()
+        return Stream.concat(archetype.properties().stream()
                         .map(property -> Map.entry(property.key(), property.key())), Stream.of(
                         Map.entry(GROUP, "groupId"),
                         Map.entry(ARTIFACT, "artifactId"),
@@ -125,9 +126,9 @@ public class StarterResource {
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue, (first, _) -> first));
     }
 
-    private static Map<String, Rule> rules() {
+    private static Map<String, Rule> rules(ArchetypeMetadata archetype) {
         var rules = new HashMap<String, Rule>();
-        ArchetypeMetadata.properties().stream().filter(property -> property.validationRegex() != null)
+        archetype.properties().stream().filter(property -> property.validationRegex() != null)
                 .forEach(property -> rules.put(property.key(), new Rule(
                         java.util.regex.Pattern.compile(property.validationRegex()).asMatchPredicate(),
                         "must match " + property.validationRegex())));

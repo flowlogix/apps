@@ -44,13 +44,14 @@ class StarterPageIT {
     private StarterPage page;
 
     @SuppressWarnings("unused")
-    @Deployment(testable = false)
+    @Deployment
     static WebArchive deploy() {
-        return ShrinkWrapManipulator.<WebArchive>createDeployment()
+        // with the tests that run in the server, which share this deployment
+        return ShrinkWrapManipulator.addTestClasses(ShrinkWrapManipulator.<WebArchive>createDeployment()
                 .addAsResource(new StringAsset("""
                         com.flowlogix.starter.cache-warmup-delay-ms=100
                         com.flowlogix.starter.cache-warmup-enabled=false
-                        """), "META-INF/microprofile-config.properties");
+                        """), "META-INF/microprofile-config.properties"));
     }
 
     @BeforeEach

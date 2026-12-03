@@ -43,6 +43,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.lang.model.SourceVersion;
+import static com.flowlogix.starter.common.StarterParameters.ARCHETYPE_VERSION;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_ARTIFACT;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_GROUP;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULTS;
@@ -53,6 +54,7 @@ import static java.util.function.Predicate.not;
 @Slf4j
 @ApplicationScoped
 public class ArchetypeGenerator {
+    private static final String LATEST = "LATEST";
     private static final Pattern PACKAGE_SEPARATOR = Pattern.compile("\\.");
     /// Characters, and the empty place before a leading digit, that need an underscore in a package name
     private static final Pattern INVALID_IN_PACKAGE = Pattern.compile("[^a-z0-9_]|^(?=[0-9])");
@@ -83,7 +85,7 @@ public class ArchetypeGenerator {
     }
 
     @SneakyThrows({IOException.class, InterruptedException.class})
-    public ReturnValue generateArchetype(List<Parameter> inputParameters) {
+    public ReturnValue generateArchetype(ArchetypeMetadata archetype, List<Parameter> inputParameters) {
         log.debug("Available Permits: {}", semaphore.availablePermits());
         semaphore.acquire();
         Optional<Path> rootMavenPath = Optional.empty();
@@ -93,7 +95,7 @@ public class ArchetypeGenerator {
             Files.writeString(rootMavenPath.get().resolve("jvm.config"),
                     jvmOptions + System.lineSeparator());
             String projectDirectory = temporaryPath.toString();
-            List<String> options = generateMavenCommandLine(inputParameters, projectDirectory);
+            List<String> options = generateMavenCommandLine(archetype, inputParameters, projectDirectory);
             log.debug("Options: {}", options);
             var builder = new ProcessBuilder().command(options).directory(temporaryPath.toFile());
             String userHome = System.getProperty("user.home");
@@ -117,36 +119,37 @@ public class ArchetypeGenerator {
         }
     }
 
-    public static List<String> generateMavenCommandLine(List<Parameter> inputParameters, String projectDirectory) {
+    public static List<String> generateMavenCommandLine(ArchetypeMetadata archetype, List<Parameter> inputParameters,
+                                                        String projectDirectory) {
         return Stream.concat(Stream.of("mvn", "archetype:generate"),
-                extractParameters(inputParameters, projectDirectory).entrySet().stream()
+                extractParameters(archetype, inputParameters, projectDirectory).entrySet().stream()
                         .map(entry -> "-D%s=%s".formatted(entry.getKey(), projectDirectory != null
                                 ? entry.getValue() : DownloadRequest.shellQuote(entry.getValue())))).toList();
     }
 
-    static String cacheKey(List<Parameter> inputParameters) {
-        var parameters = new TreeMap<>(extractParameters(inputParameters, null));
-        var defaults = defaults();
-        ArchetypeMetadata.properties().forEach(property -> parameters.remove(property.key(), defaults.get(property.key())));
+    static String cacheKey(ArchetypeMetadata archetype, List<Parameter> inputParameters) {
+        var parameters = new TreeMap<>(extractParameters(archetype, inputParameters, null));
+        // a new release of the archetype must not be served projects generated from the previous one
+        resolveLatest(archetype, parameters);
+        var defaults = defaults(archetype);
+        archetype.properties().forEach(property -> parameters.remove(property.key(), defaults.get(property.key())));
         return DownloadRequest.curlCommand(DownloadRequest.url(DownloadRequest.endpoint(""), parameters), DEFAULT_ARTIFACT);
     }
 
-    public static Map<String, String> defaults() {
+    public static Map<String, String> defaults(ArchetypeMetadata archetype) {
         var defaults = new TreeMap<String, String>();
-        ArchetypeMetadata.properties().stream()
+        archetype.properties().stream()
                 .map(property -> new Parameter(property.key(), defaultValue(property)))
                 .filter(parameter -> Objects.nonNull(parameter.value()))
                 .forEach(parameter -> defaults.put(parameter.key(), parameter.value()));
-        defaults.putAll(defaultOverrides());
+        defaults.putAll(defaultOverrides(archetype));
         return defaults;
     }
 
-    private static Map<String, String> defaultOverrides() {
+    /// The generator's own defaults and the server's, which replace the archetype's
+    private static Map<String, String> defaultOverrides(ArchetypeMetadata archetype) {
         var defaults = new TreeMap<>(DEFAULTS);
-        String shiroVersion = System.getProperty("shiroVersion", "").strip();
-        if (!shiroVersion.isBlank()) {
-            defaults.put("shiroVersion", shiroVersion);
-        }
+        defaults.putAll(archetype.overrides());
         return defaults;
     }
 
@@ -159,11 +162,13 @@ public class ArchetypeGenerator {
         }
     }
 
-    private static Map<String, String> extractParameters(List<Parameter> inputParameters, String projectDirectory) {
+    private static Map<String, String> extractParameters(ArchetypeMetadata archetype, List<Parameter> inputParameters,
+                                                         String projectDirectory) {
         Map<String, String> parameters = new LinkedHashMap<>();
         parameters.put("archetypeGroupId", "com.flowlogix.archetypes");
         parameters.put("archetypeArtifactId", "starter");
-        parameters.put("archetypeVersion", "LATEST");
+        // shown as LATEST, so that a saved command stays current, see resolveLatest
+        parameters.put(ARCHETYPE_VERSION, LATEST);
         parameters.put("interactiveMode", "false");
         if (projectDirectory != null) {
             parameters.put("maven.multiModuleProjectDirectory", projectDirectory);
@@ -172,7 +177,7 @@ public class ArchetypeGenerator {
         parameters.put("groupId", DEFAULT_GROUP);
         parameters.put("artifactId", DEFAULT_ARTIFACT);
         // same defaults as the web page, so a bare request and the page produce the same project
-        parameters.putAll(defaultOverrides());
+        parameters.putAll(defaultOverrides(archetype));
 
         for (Parameter parameter : inputParameters) {
             if (parameter.value() != null && !parameter.value().isBlank()) {
@@ -180,7 +185,17 @@ public class ArchetypeGenerator {
             }
         }
         parameters.putIfAbsent("package", defaultPackage(parameters.get("groupId"), parameters.get("artifactId")));
+        if (projectDirectory != null) {
+            // the command the generator runs uses the archetype in use; the one shown stays LATEST
+            resolveLatest(archetype, parameters);
+        }
         return parameters;
+    }
+
+    /// Replaces LATEST with the version of the archetype in use, whose properties and defaults are offered,
+    /// rather than whatever LATEST resolves to, so that the two always match. An explicitly requested version is kept.
+    private static void resolveLatest(ArchetypeMetadata archetype, Map<String, String> parameters) {
+        parameters.replace(ARCHETYPE_VERSION, LATEST, archetype.version());
     }
 
     /// The package of a project that is given none: its group and artifact, as a valid Java package name.

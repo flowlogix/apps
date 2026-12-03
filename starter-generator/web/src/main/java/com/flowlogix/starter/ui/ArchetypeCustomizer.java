@@ -19,8 +19,11 @@ import com.flowlogix.starter.ArchetypeCache.Result.InvalidRecord;
 import com.flowlogix.starter.ArchetypeCache.WarmupBudget;
 import com.flowlogix.starter.ArchetypeGenerator;
 import com.flowlogix.starter.ArchetypeCache;
+import com.flowlogix.starter.ArchetypeUpdater;
+import com.flowlogix.starter.common.ArchetypeMetadata;
 import com.flowlogix.starter.common.DownloadRequest;
 import com.flowlogix.util.ShrinkWrapManipulator;
+import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
@@ -40,11 +43,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 import static com.flowlogix.starter.ArchetypeGenerator.Parameter;
+import static com.flowlogix.starter.common.StarterParameters.ARCHETYPE_VERSION;
 import static com.flowlogix.starter.common.StarterParameters.ARTIFACT;
+import static com.flowlogix.starter.common.StarterParameters.BASE_TYPE;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_ARTIFACT;
 import static com.flowlogix.starter.common.StarterParameters.defaultValue;
 import static com.flowlogix.starter.common.StarterParameters.GROUP;
+import static com.flowlogix.starter.common.StarterParameters.PACKAGE;
 import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPE;
 
 @Named("archetype")
@@ -56,10 +65,12 @@ public class ArchetypeCustomizer implements Serializable {
     @Inject
     @Delegate
     ArchetypeCache cache;
+    @Inject
+    ArchetypeUpdater updater;
 
     private final WarmupBudget warmupBudget = new WarmupBudget();
     @Delegate
-    private Fields fields = new Fields();
+    private Fields fields;
 
     private enum BaseType {
         BASE, INFRA, PAYARA, GLASSFISH, QUARKUS
@@ -70,46 +81,57 @@ public class ArchetypeCustomizer implements Serializable {
     public static class Fields implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
+        /// The archetype's flags that the page offers, each bound to its field
+        private static final List<Flag> FLAGS = List.of(
+                new Flag("useShiro", Fields::isUseShiro, Fields::setUseShiro),
+                new Flag("useAgenticAI", Fields::isUseAgenticAI, Fields::setUseAgenticAI),
+                new Flag("useOmniFaces", Fields::isUseOmniFaces, Fields::setUseOmniFaces),
+                new Flag("usePrimeFaces", Fields::isUsePrimeFaces, Fields::setUsePrimeFaces),
+                new Flag("useLazyModel", Fields::isUseLazyModel, Fields::setUseLazyModel),
+                new Flag("useMavenCache", Fields::isUseMavenCache, Fields::setUseMavenCache),
+                new Flag("useCodeCoverage", Fields::isUseCodeCoverage, Fields::setUseCodeCoverage),
+                new Flag("useArquillianGraphene", Fields::isUseArquillianGraphene, Fields::setUseArquillianGraphene));
+
+        private record Flag(String name, Predicate<Fields> value, BiConsumer<Fields, Boolean> setter) { }
 
         private String artifact = "";
         private String group = "";
         private String projectName = "";
         private String packageName = "";
-        // initial choices are the generator's defaults, so the page, the CLI and a bare request agree
-        private BaseType baseType = BaseType.valueOf(defaultValue("baseType").toUpperCase());
-        private String packagingType = defaultValue(PACKAGING_TYPE);
+        private BaseType baseType;
+        private String packagingType;
         private String otherPackagingType = "";
         private String version;
         private String archetypeVersion;
 
-        private boolean useShiro = flag("useShiro");
-        private boolean useAgenticAI = flag("useAgenticAI");
-        private boolean useOmniFaces = flag("useOmniFaces");
-        private boolean usePrimeFaces = flag("usePrimeFaces");
-        private boolean useLazyModel = flag("useLazyModel");
-        private boolean useMavenCache = flag("useMavenCache");
-        private boolean useCodeCoverage = flag("useCodeCoverage");
-        private boolean useArquillianGraphene = flag("useArquillianGraphene");
+        private boolean useShiro;
+        private boolean useAgenticAI;
+        private boolean useOmniFaces;
+        private boolean usePrimeFaces;
+        private boolean useLazyModel;
+        private boolean useMavenCache;
+        private boolean useCodeCoverage;
+        private boolean useArquillianGraphene;
+
+        /// Initial choices are the generator's defaults, so the page, the CLI and a bare request agree
+        Fields(ArchetypeMetadata archetype) {
+            baseType = BaseType.valueOf(defaultValue(archetype, BASE_TYPE).toUpperCase());
+            packagingType = defaultValue(archetype, PACKAGING_TYPE);
+            FLAGS.forEach(flag -> flag.setter().accept(this, Boolean.parseBoolean(defaultValue(archetype, flag.name()))));
+        }
 
         public List<Parameter> getParameters(boolean forCurl) {
-            return List.of(
+            return Stream.concat(Stream.of(
                     new Parameter(forCurl ? GROUP : "groupId", group.toLowerCase()),
                     new Parameter(forCurl ? ARTIFACT : "artifactId", artifact.toLowerCase()),
                     new Parameter("projectName", projectName),
-                    new Parameter("package", packageName.toLowerCase()),
-                    new Parameter("baseType", baseType.name().toLowerCase()),
+                    new Parameter(PACKAGE, packageName.toLowerCase()),
+                    new Parameter(BASE_TYPE, baseType.name().toLowerCase()),
                     new Parameter(PACKAGING_TYPE, processPackagingType()),
                     new Parameter("version", version),
-                    new Parameter("archetypeVersion", archetypeVersion),
-                    new Parameter("useShiro", Boolean.toString(useShiro)),
-                    new Parameter("useAgenticAI", Boolean.toString(useAgenticAI)),
-                    new Parameter("useOmniFaces", Boolean.toString(useOmniFaces)),
-                    new Parameter("usePrimeFaces", Boolean.toString(usePrimeFaces)),
-                    new Parameter("useLazyModel", Boolean.toString(useLazyModel)),
-                    new Parameter("useMavenCache", Boolean.toString(useMavenCache)),
-                    new Parameter("useCodeCoverage", Boolean.toString(useCodeCoverage)),
-                    new Parameter("useArquillianGraphene", Boolean.toString(useArquillianGraphene))
-            );
+                    new Parameter(ARCHETYPE_VERSION, archetypeVersion)),
+                    FLAGS.stream().map(flag -> new Parameter(flag.name(), Boolean.toString(flag.value().test(this)))))
+                    .toList();
         }
 
         /// Whether the page offers a packaging choice. Quarkus projects always use quarkus packaging.
@@ -124,6 +146,11 @@ public class ArchetypeCustomizer implements Serializable {
                 default -> packagingType.toLowerCase();
             };
         }
+    }
+
+    @PostConstruct
+    void init() {
+        fields = new Fields(updater.getArchetype());
     }
 
     // here rather than in Fields, because validation looks for it on the bean that the page uses
@@ -155,13 +182,9 @@ public class ArchetypeCustomizer implements Serializable {
         return isPackagingSelectable() || !PACKAGING_TYPE.equals(parameter.key());
     }
 
-    private static boolean flag(String property) {
-        return Boolean.parseBoolean(defaultValue(property));
-    }
-
     /// The choices that differ from the generator's defaults.
     private Map<String, String> customizedParameters() {
-        var defaults = ArchetypeGenerator.defaults();
+        var defaults = ArchetypeGenerator.defaults(updater.getArchetype());
         return getParameters(true).stream()
                 .filter(this::isApplicable)
                 .filter(parameter -> !Objects.equals(defaults.get(parameter.key()),
@@ -185,12 +208,12 @@ public class ArchetypeCustomizer implements Serializable {
 
     public String getMavenCommand() {
         // Keep explicit defaults because this command bypasses the generator's custom defaults.
-        return String.join(" ", ArchetypeGenerator.generateMavenCommandLine(getParameters(false).stream()
+        return String.join(" ", ArchetypeGenerator.generateMavenCommandLine(updater.getArchetype(), getParameters(false).stream()
                 .filter(this::isApplicable).toList(), null));
     }
 
     /// Keeps the session, which other requests may be using.
     public void resetFields() {
-        fields = new Fields();
+        fields = new Fields(updater.getArchetype());
     }
 }

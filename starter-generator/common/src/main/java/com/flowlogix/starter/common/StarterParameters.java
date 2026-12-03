@@ -31,6 +31,7 @@ public class StarterParameters {
     public static final String PACKAGE = "package";
     public static final String ARCHETYPE_VERSION = "archetypeVersion";
     public static final String PACKAGING_TYPE = "packagingType";
+    public static final String BASE_TYPE = "baseType";
     /** Group the generator uses when none is given. */
     public static final String DEFAULT_GROUP = "com.example";
     /** Artifact the generator uses when none is given. */
@@ -42,7 +43,7 @@ public class StarterParameters {
     public static final Map<String, String> DEFAULTS = Map.of(
             "projectName", "Starter Project",
             "version", "1.x-SNAPSHOT",
-            "baseType", "payara",
+            BASE_TYPE, "payara",
             PACKAGING_TYPE, "war",
             "useShiro", "true",
             "useAgenticAI", "true",
@@ -68,10 +69,12 @@ public class StarterParameters {
     }
 
     /**
-     * The value the generator uses for a property that is left out, by its name.
+     * The value the generator uses for a property of an archetype that is left out, by its name:
+     * the archetype's override, its own default, or else the archetype's.
      */
-    public static String defaultValue(String property) {
-        return ArchetypeMetadata.properties().stream().filter(candidate -> candidate.key().equals(property))
-                .findFirst().map(StarterParameters::defaultValue).orElseGet(() -> DEFAULTS.get(property));
+    public static String defaultValue(ArchetypeMetadata archetype, String property) {
+        return archetype.overrides().getOrDefault(property, archetype.properties().stream()
+                .filter(candidate -> candidate.key().equals(property))
+                .findFirst().map(StarterParameters::defaultValue).orElseGet(() -> DEFAULTS.get(property)));
     }
 }

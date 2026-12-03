@@ -65,9 +65,10 @@ class ArchetypeCacheTest {
         cache.checkParameters();
         when(clock.instant()).thenReturn(Instant.EPOCH);
         cache.generator = mock(ArchetypeGenerator.class);
+        cache.updater = new ArchetypeUpdater();
         cache.executor = mock(ManagedExecutorService.class);
         doAnswer(invocation -> jobs.add(invocation.getArgument(0))).when(cache.executor).execute(any());
-        when(cache.generator.generateArchetype(any())).thenAnswer(_ -> {
+        when(cache.generator.generateArchetype(any(), any())).thenAnswer(_ -> {
             Path project = Files.createDirectory(projects.resolve("project-" + generated++));
             Files.writeString(project.resolve("pom.xml"), "project");
             return new ReturnValue(project, 0, false, "");
@@ -83,6 +84,7 @@ class ArchetypeCacheTest {
     void startupWarmupSharesGenerationWithDefaultDownloads() throws IOException {
         var lifecycle = new ArchetypeCacheLifecycle();
         lifecycle.cache = cache;
+        lifecycle.updater = new ArchetypeUpdater();
         lifecycle.warmDefaults();
         assertThat(jobs).hasSize(1);
         var download = cache.requestDownload(List.of());
@@ -102,7 +104,7 @@ class ArchetypeCacheTest {
             assertThat(jarResult.input().readAllBytes()).isNotEmpty();
             assertThat(quarkusResult.input().readAllBytes()).isNotEmpty();
         }
-        verify(cache.generator, times(3)).generateArchetype(any());
+        verify(cache.generator, times(3)).generateArchetype(any(), any());
     }
 
     @Test
@@ -121,7 +123,7 @@ class ArchetypeCacheTest {
             assertThat(second.input().readAllBytes()).isNotEmpty();
         }
         assertThat(projects.resolve("project-0")).doesNotExist();
-        verify(cache.generator).generateArchetype(any());
+        verify(cache.generator).generateArchetype(any(), any());
     }
 
     @Test
@@ -140,7 +142,7 @@ class ArchetypeCacheTest {
             assertThat(firstDownload.input().readAllBytes()).isNotEmpty()
                     .isEqualTo(secondDownload.input().readAllBytes());
         }
-        verify(cache.generator, times(2)).generateArchetype(any());
+        verify(cache.generator, times(2)).generateArchetype(any(), any());
     }
 
     @Test
@@ -169,7 +171,7 @@ class ArchetypeCacheTest {
         cache.warm(parameters, null);
         assertThat(jobs).hasSize(1);
         jobs.remove().run();
-        verify(cache.generator, times(2)).generateArchetype(any());
+        verify(cache.generator, times(2)).generateArchetype(any(), any());
     }
 
     @Test
@@ -184,7 +186,7 @@ class ArchetypeCacheTest {
         try (var download = assertInstanceOf(Download.class, cache.download(List.of()))) {
             assertThat(download.input().readAllBytes()).isNotEmpty();
         }
-        when(cache.generator.generateArchetype(any())).thenThrow(new IllegalStateException("Refresh failed"));
+        when(cache.generator.generateArchetype(any(), any())).thenThrow(new IllegalStateException("Refresh failed"));
         jobs.remove().run();
         try (var download = assertInstanceOf(Download.class, cache.download(List.of()))) {
             assertThat(download.input().readAllBytes()).isNotEmpty();
@@ -193,7 +195,7 @@ class ArchetypeCacheTest {
             Path project = Files.createDirectory(projects.resolve("refreshed"));
             Files.writeString(project.resolve("pom.xml"), "refreshed");
             return new ReturnValue(project, 0, false, "");
-        }).when(cache.generator).generateArchetype(any());
+        }).when(cache.generator).generateArchetype(any(), any());
         jobs.remove().run();
         try (var download = assertInstanceOf(Download.class, cache.download(List.of()));
              var zip = new ZipInputStream(download.input())) {
@@ -219,20 +221,20 @@ class ArchetypeCacheTest {
             assertThat(jobs).hasSize(1);
             jobs.remove().run();
         }
-        verify(cache.generator, times(3)).generateArchetype(any());
+        verify(cache.generator, times(3)).generateArchetype(any(), any());
     }
 
     @Test
     void failedGenerationCanBeRetriedAndExceptionalFailureIsPropagated() throws IOException {
         Path failed = Files.createDirectory(projects.resolve("failed"));
-        when(cache.generator.generateArchetype(any())).thenReturn(new ReturnValue(failed, 1, false, "Maven failed"));
+        when(cache.generator.generateArchetype(any(), any())).thenReturn(new ReturnValue(failed, 1, false, "Maven failed"));
         doAnswer(invocation -> {
             ((Runnable) invocation.getArgument(0)).run();
             return null;
         }).when(cache.executor).execute(any());
         assertThat(cache.download(List.of())).isEqualTo(new InvalidRecord(1, "Maven failed"));
 
-        when(cache.generator.generateArchetype(any())).thenAnswer(_ -> {
+        when(cache.generator.generateArchetype(any(), any())).thenAnswer(_ -> {
             Path project = Files.createDirectory(projects.resolve("retry"));
             Files.writeString(project.resolve("pom.xml"), "project");
             return new ReturnValue(project, 0, false, "");
@@ -241,11 +243,11 @@ class ArchetypeCacheTest {
             assertThat(download.input().readAllBytes()).isNotEmpty();
         }
 
-        when(cache.generator.generateArchetype(any())).thenThrow(new IllegalStateException("broken"));
+        when(cache.generator.generateArchetype(any(), any())).thenThrow(new IllegalStateException("broken"));
         var differentParameters = List.of(new Parameter("artifactId", "exception"));
         assertThatThrownBy(() -> cache.download(differentParameters)).isInstanceOf(CompletionException.class)
                 .hasCauseInstanceOf(IllegalStateException.class);
-        verify(cache.generator, times(3)).generateArchetype(any());
+        verify(cache.generator, times(3)).generateArchetype(any(), any());
     }
 
     @Test
@@ -282,7 +284,7 @@ class ArchetypeCacheTest {
         IntStream.rangeClosed(1, 3).forEach(generation -> {
             assertThat(jobs).hasSize(1);
             jobs.remove().run();
-            verify(cache.generator, times(generation)).generateArchetype(any());
+            verify(cache.generator, times(generation)).generateArchetype(any(), any());
         });
         assertThat(jobs).isEmpty();
     }
@@ -301,7 +303,7 @@ class ArchetypeCacheTest {
             cache.evictExpired();
             assertThat(jobs).hasSize(1);
             jobs.remove().run();
-            verify(cache.generator, times(3 + refresh)).generateArchetype(any());
+            verify(cache.generator, times(3 + refresh)).generateArchetype(any(), any());
         });
         assertThat(jobs).isEmpty();
     }
@@ -311,6 +313,7 @@ class ArchetypeCacheTest {
         cache.warmupEnabled = false;
         var lifecycle = new ArchetypeCacheLifecycle();
         lifecycle.cache = cache;
+        lifecycle.updater = new ArchetypeUpdater();
         lifecycle.warmDefaults();
         cache.warm(List.of(), new ArchetypeCache.WarmupBudget());
         assertThat(jobs).isEmpty();
@@ -321,6 +324,6 @@ class ArchetypeCacheTest {
         try (var download = assertInstanceOf(Download.class, cache.download(List.of()))) {
             assertThat(download.input().readAllBytes()).isNotEmpty();
         }
-        verify(cache.generator).generateArchetype(any());
+        verify(cache.generator).generateArchetype(any(), any());
     }
 }

@@ -1,59 +1,63 @@
 .command-section {
-    #jstarterContent, #curlContent, #mavenContent {
-        background-color: #f8f9fa;
-        border: 1px solid #dee2e6;
-        border-radius: var(--border-radius-sm);
-        padding: 0.4rem;
-        margin: 0.2rem 0;
-        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-        font-size: 0.7rem;
-        overflow-x: auto;
-        max-height: 80px;
-        width: 100%;
-        box-sizing: border-box;
-        white-space: nowrap;
-        line-height: 1.2;
-        display: block;
+    --command-border: 1px solid #dee2e6;
+    --command-bg: #f8f9fa;
+    --command-hover-bg: #e9ecef;
+    --copy-button-size: 2rem;
+    --copy-button-inset: 0.3rem;
+
+    .ui-tabs .ui-tabs-panel {
+        padding: 0.75rem 0 0;
     }
 
-    /* Copy button styling - consolidated for all screen sizes */
-    .copy-area {
-        margin-top: 0.4rem;
+    .command-box {
+        position: relative;
+        margin-bottom: 0.4rem;
 
-        button {
-            padding: 0.4rem 0.8rem !important;
-            font-size: 0.85rem !important;
-            min-height: 2rem;
+        pre, .copy-button {
+            border: var(--command-border);
             border-radius: var(--border-radius-sm);
-            margin-right: 0.5rem;
+        }
+
+        pre {
+            background-color: var(--command-bg);
+            /* room for the copy button */
+            padding: 0.5rem calc(var(--copy-button-size) + 2 * var(--copy-button-inset)) 0.5rem 0.5rem;
+            margin: 0;
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            font-size: 0.7rem;
+            line-height: 1.4;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            max-height: 8rem;
+            overflow-y: auto;
 
             @media (min-width: 768px) {
-                padding: 0.5rem 1rem !important;
-                font-size: 0.95rem !important;
-                min-height: 2.25rem;
+                font-size: 0.75rem;
             }
         }
 
-        .copy-feedback {
-            color: #28a745;
-            font-weight: bold;
-            font-size: 0.85rem;
-            margin-left: 0.3rem;
+        .copy-button {
+            position: absolute;
+            inset: var(--copy-button-inset) var(--copy-button-inset) auto auto;
+            inline-size: var(--copy-button-size);
+            block-size: var(--copy-button-size);
+            display: inline-grid;
+            place-items: center;
+            background-color: var(--section-bg);
+            color: var(--text-secondary);
+            cursor: pointer;
 
-            @media (min-width: 768px) {
-                font-size: 0.95rem;
+            &:hover {
+                background-color: var(--command-hover-bg);
             }
-        }
-    }
-}
 
-@media (min-width: 768px) {
-    .command-section {
-        #jstarterContent, #curlContent, #mavenContent {
-            padding: 0.5rem;
-            margin: 0.2rem 0;
-            font-size: 0.75rem;
-            max-height: 100px;
+            .pi-check {
+                color: #28a745;
+            }
+
+            .pi-times {
+                color: #dc3545;
+            }
         }
     }
 }

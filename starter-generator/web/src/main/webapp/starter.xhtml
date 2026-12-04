@@ -21,21 +21,19 @@
             history.go(0);
         }
 
-        function copyToClipboard(contentId, feedbackId) {
-            const content = document.getElementById(contentId).innerText
-            navigator.clipboard.writeText(content).then(() => {
-                const feedback = document.getElementById(feedbackId);
-                feedback.innerText = '✓';
+        function copyToClipboard(contentId, button) {
+            const icon = button.querySelector('i');
+            const showResult = (iconClass, title) => {
+                icon.className = 'pi ' + iconClass;
+                button.title = title;
                 setTimeout(() => {
-                    feedback.innerText = '';
+                    icon.className = 'pi pi-copy';
+                    button.title = 'Copy';
                 }, 2000);
-            }).catch(err => {
-                feedback.innerText = 'Failed to copy: ' + err;
-                setTimeout(() => {
-                    feedback.innerText = '';
-                }, 2000);
-
-            });
+            };
+            navigator.clipboard.writeText(document.getElementById(contentId).textContent)
+                .then(() => showResult('pi-check', 'Copied'))
+                .catch(err => showResult('pi-times', 'Failed to copy: ' + err));
         }
         //]]>
     </script>
@@ -183,50 +181,39 @@
                 </p:commandButton>
             </div>
 
-            <div class="form-section">
-                <h3 class="mt-0 text-600">Command Generation</h3>
-                <div class="mb-3">
-                    <p:commandButton id="updateCommands" value="Update commands" update="@form, jstarterCommand, curlCommand, mavenCommand"
-                                     action="#{archetype.warmCache}" validateClient="true"
-                                     icon="pi pi-refresh" styleClass="mr-2"/>
+            <div class="form-section command-section">
+                <div class="flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <h3 class="m-0 text-600">Or generate from the command line</h3>
+                    <p:commandButton id="updateCommands" value="Update commands" update="@form"
+                                     action="#{archetype.warmCache}" validateClient="true" icon="pi pi-refresh"/>
                 </div>
 
-                <div class="command-section">
-                    <h4>JStarter Command (<a href="https://docs.flowlogix.com/jstarter-cli#section-install"
-                                             target="_blank" rel="noopener">install the CLI</a>):</h4>
-                    <div id="jstarterContent">
-                        <p:outputLabel id="jstarterCommand" value="#{archetype.jstarterCommand}"/>
-                    </div>
-                    <div class="copy-area mt-2">
-                        <button class="ui-button ui-widget ui-corner-all ui-button-text-icon-left"
-                                onclick="copyToClipboard('jstarterContent', 'jstarterContentCopyFeedback'); return false">Copy</button>
-                        <span id="jstarterContentCopyFeedback" class="copy-feedback"/>
-                    </div>
-                </div>
-
-                <div class="command-section">
-                    <h4>cURL Command:</h4>
-                    <div id="curlContent">
-                        <p:outputLabel id="curlCommand" value="#{archetype.curlCommand}"/>
-                    </div>
-                    <div class="copy-area mt-2">
-                        <button class="ui-button ui-widget ui-corner-all ui-button-text-icon-left"
-                                onclick="copyToClipboard('curlContent', 'curlContentCopyFeedback'); return false">Copy</button>
-                        <span id="curlContentCopyFeedback" class="copy-feedback"/>
-                    </div>
-                </div>
-
-                <div class="command-section">
-                    <h4>Maven Command:</h4>
-                    <div id="mavenContent">
-                        <p:outputLabel id="mavenCommand" value="#{archetype.mavenCommand}"/>
-                    </div>
-                    <div class="copy-area mt-2">
-                        <button class="ui-button ui-widget ui-corner-all ui-button-text-icon-left"
-                                onclick="copyToClipboard('mavenContent', 'mavenContentCopyFeedback'); return false">Copy</button>
-                        <span id="mavenContentCopyFeedback" class="copy-feedback"/>
-                    </div>
-                </div>
+                <p:tabView id="commandTabs" dynamic="false" multiViewState="true">
+                    <p:ajax event="tabChange" process="@this"/>
+                    <p:tab title="JStarter">
+                        <div class="command-box">
+                            <pre id="jstarterContent"><h:outputText id="jstarterCommand" value="#{archetype.jstarterCommand}"/></pre>
+                            <button type="button" class="copy-button" title="Copy" aria-label="Copy JStarter command"
+                                    onclick="copyToClipboard('jstarterContent', this)"><i class="pi pi-copy"/></button>
+                        </div>
+                        <small class="text-600">Requires the JStarter CLI
+                            (<a href="https://docs.flowlogix.com/jstarter-cli#section-install" target="_blank" rel="noopener">install</a>)</small>
+                    </p:tab>
+                    <p:tab title="cURL">
+                        <div class="command-box">
+                            <pre id="curlContent"><h:outputText id="curlCommand" value="#{archetype.curlCommand}"/></pre>
+                            <button type="button" class="copy-button" title="Copy" aria-label="Copy cURL command"
+                                    onclick="copyToClipboard('curlContent', this)"><i class="pi pi-copy"/></button>
+                        </div>
+                    </p:tab>
+                    <p:tab title="Maven">
+                        <div class="command-box">
+                            <pre id="mavenContent"><h:outputText id="mavenCommand" value="#{archetype.mavenCommand}"/></pre>
+                            <button type="button" class="copy-button" title="Copy" aria-label="Copy Maven command"
+                                    onclick="copyToClipboard('mavenContent', this)"><i class="pi pi-copy"/></button>
+                        </div>
+                    </p:tab>
+                </p:tabView>
             </div>
         </h:form>
 

@@ -77,13 +77,13 @@ public class StarterPage {
     @FindBy(id = "resetForm:reset")
     private WebElement resetButton;
 
-    @FindBy(id = "starterForm:jstarterCommand")
+    @FindBy(id = "starterForm:commandTabs:jstarterCommand")
     private WebElement jstarterCommandLabel;
 
-    @FindBy(id = "starterForm:curlCommand")
+    @FindBy(id = "starterForm:commandTabs:curlCommand")
     private WebElement curlCommandLabel;
 
-    @FindBy(id = "starterForm:mavenCommand")
+    @FindBy(id = "starterForm:commandTabs:mavenCommand")
     private WebElement mavenCommandLabel;
 
     /**
@@ -102,15 +102,15 @@ public class StarterPage {
     }
 
     public String jstarterCommand() {
-        return jstarterCommandLabel.getText();
+        return jstarterCommandLabel.getDomProperty("textContent");
     }
 
     public String curlCommand() {
-        return curlCommandLabel.getText();
+        return curlCommandLabel.getDomProperty("textContent");
     }
 
     public String mavenCommand() {
-        return mavenCommandLabel.getText();
+        return mavenCommandLabel.getDomProperty("textContent");
     }
 
     public void updateCommands() {

@@ -3,7 +3,12 @@
       xmlns="http://www.w3.org/1999/xhtml"
       xmlns:h="jakarta.faces.html"
       xmlns:f="jakarta.faces.core"
-      xmlns:p="http://primefaces.org/ui">
+      xmlns:p="http://primefaces.org/ui"
+      xmlns:ui="jakarta.faces.facelets">
+<f:metadata>
+    <f:importConstants type="com.flowlogix.starter.common.Shell"/>
+    <f:viewAction action="#{archetype.applyLink}"/>
+</f:metadata>
 <h:head>
     <title>JStarter: Java and Jakarta EE Project Starter</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"/>
@@ -21,7 +26,7 @@
             history.go(0);
         }
 
-        function copyToClipboard(contentId, button) {
+        function copyToClipboard(button) {
             const icon = button.querySelector('i');
             const showResult = (iconClass, title) => {
                 icon.className = 'pi ' + iconClass;
@@ -31,7 +36,7 @@
                     button.title = 'Copy';
                 }, 2000);
             };
-            navigator.clipboard.writeText(document.getElementById(contentId).textContent)
+            navigator.clipboard.writeText(button.previousElementSibling.textContent)
                 .then(() => showResult('pi-check', 'Copied'))
                 .catch(err => showResult('pi-times', 'Failed to copy: ' + err));
         }
@@ -184,34 +189,63 @@
             <div class="form-section command-section">
                 <div class="flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                     <h3 class="m-0 text-600">Or generate from the command line</h3>
-                    <p:commandButton id="updateCommands" value="Update commands" update="@form"
-                                     action="#{archetype.warmCache}" validateClient="true" icon="pi pi-refresh"/>
+                    <div class="command-actions">
+                        <p:selectOneButton id="shell" value="#{archetype.shell}" unselectable="false"
+                                           styleClass="shell-switch">
+                            <f:selectItem itemLabel="Bash / Zsh" itemValue="#{Shell.POSIX}"/>
+                            <f:selectItem itemLabel="PowerShell" itemValue="#{Shell.POWERSHELL}"/>
+                            <p:ajax process="@this"
+                                    update="commandTabs:jstarterCommand commandTabs:downloadCommand commandTabs:mavenCommand"/>
+                        </p:selectOneButton>
+                        <span class="divider" role="separator"/>
+                        <p:commandButton id="updateCommands" value="Update commands" update="@form"
+                                         action="#{archetype.warmCache}" validateClient="true" icon="pi pi-refresh"/>
+                    </div>
                 </div>
 
                 <p:tabView id="commandTabs" dynamic="false" multiViewState="true">
                     <p:ajax event="tabChange" process="@this"/>
                     <p:tab title="JStarter">
-                        <div class="command-box">
-                            <pre id="jstarterContent"><h:outputText id="jstarterCommand" value="#{archetype.jstarterCommand}"/></pre>
-                            <button type="button" class="copy-button" title="Copy" aria-label="Copy JStarter command"
-                                    onclick="copyToClipboard('jstarterContent', this)"><i class="pi pi-copy"/></button>
-                        </div>
+                        <ui:include src="/WEB-INF/includes/command-box.xhtml">
+                            <ui:param name="name" value="jstarter"/>
+                            <ui:param name="command" value="#{archetype.jstarterCommand}"/>
+                            <ui:param name="label" value="JStarter command"/>
+                        </ui:include>
                         <small class="text-600">Requires the JStarter CLI
                             (<a href="https://docs.flowlogix.com/jstarter-cli#section-install" target="_blank" rel="noopener">install</a>)</small>
                     </p:tab>
-                    <p:tab title="cURL">
-                        <div class="command-box">
-                            <pre id="curlContent"><h:outputText id="curlCommand" value="#{archetype.curlCommand}"/></pre>
-                            <button type="button" class="copy-button" title="Copy" aria-label="Copy cURL command"
-                                    onclick="copyToClipboard('curlContent', this)"><i class="pi pi-copy"/></button>
-                        </div>
+                    <p:tab title="Download">
+                        <ui:include src="/WEB-INF/includes/command-box.xhtml">
+                            <ui:param name="name" value="download"/>
+                            <ui:param name="command" value="#{archetype.downloadCommand}"/>
+                            <ui:param name="label" value="download command"/>
+                        </ui:include>
+                        <p:selectBooleanCheckbox id="unzip" value="#{archetype.unzip}" itemLabel="Unzip after download">
+                            <p:ajax process="@this" update="downloadCommand"/>
+                        </p:selectBooleanCheckbox>
                     </p:tab>
                     <p:tab title="Maven">
-                        <div class="command-box">
-                            <pre id="mavenContent"><h:outputText id="mavenCommand" value="#{archetype.mavenCommand}"/></pre>
-                            <button type="button" class="copy-button" title="Copy" aria-label="Copy Maven command"
-                                    onclick="copyToClipboard('mavenContent', this)"><i class="pi pi-copy"/></button>
-                        </div>
+                        <ui:include src="/WEB-INF/includes/command-box.xhtml">
+                            <ui:param name="name" value="maven"/>
+                            <ui:param name="command" value="#{archetype.mavenCommand}"/>
+                            <ui:param name="label" value="Maven command"/>
+                        </ui:include>
+                    </p:tab>
+                    <p:tab title="AI agent">
+                        <ui:include src="/WEB-INF/includes/command-box.xhtml">
+                            <ui:param name="name" value="agent"/>
+                            <ui:param name="command" value="#{archetype.agentPrompt}"/>
+                            <ui:param name="label" value="prompt"/>
+                        </ui:include>
+                        <small class="text-600">Paste into an AI coding agent</small>
+                    </p:tab>
+                    <p:tab title="Share link">
+                        <ui:include src="/WEB-INF/includes/command-box.xhtml">
+                            <ui:param name="name" value="share"/>
+                            <ui:param name="command" value="#{archetype.shareLink}"/>
+                            <ui:param name="label" value="link"/>
+                        </ui:include>
+                        <small class="text-600">Opens this page with the same choices</small>
                     </p:tab>
                 </p:tabView>
             </div>

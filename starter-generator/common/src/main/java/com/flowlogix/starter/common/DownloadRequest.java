@@ -83,28 +83,53 @@ public class DownloadRequest {
         return "curl -o %s \"%s\"".formatted(shellQuote(artifactId + ".zip"), url);
     }
 
+    /// The request as a command of the given shell, which saves the archive under the artifact id.
+    public static String downloadCommand(Shell shell, String url, String artifactId) {
+        return switch (shell) {
+            case POSIX -> curlCommand(url, artifactId);
+            case POWERSHELL -> "Invoke-RestMethod -Uri %s -OutFile %s"
+                    .formatted(shell.quote(url), shell.quoteIfNeeded(artifactId + ".zip"));
+        };
+    }
+
+    /// Downloads the archive and unpacks it into the current directory, where it creates the project's directory.
+    public static String downloadAndUnzipCommand(Shell shell, String url, String artifactId) {
+        String archive = shell.quoteIfNeeded(artifactId + ".zip");
+        return switch (shell) {
+            case POSIX -> "curl -fsS -o %1$s \"%2$s\" && unzip -q %1$s && rm %1$s".formatted(archive, url);
+            // Windows PowerShell 5.1 has no '&&'
+            case POWERSHELL -> "%s; Expand-Archive %s -DestinationPath .; Remove-Item %2$s"
+                    .formatted(downloadCommand(shell, url, artifactId), archive);
+        };
+    }
+
     /**
      * The equivalent JStarter command line. Blank parameters are left out, so the generator applies its own defaults to them.
      */
     public static String jstarterCommand(Map<String, String> parameters) {
-        return Stream.concat(Stream.of("jstarter"), parameters.entrySet().stream()
-                .filter(parameter -> parameter.getValue() != null && !parameter.getValue().isBlank())
-                .map(parameter -> "--%s=%s".formatted(StarterParameters.optionName(parameter.getKey()),
-                        quoteIfNeeded(parameter.getValue().trim())))).collect(Collectors.joining(" "));
+        return jstarterCommand(Shell.POSIX, parameters);
     }
 
-    /** Quotes a value for a command to paste, only if it needs it. */
+    /// The equivalent JStarter command line for the given shell.
+    /// Blank parameters are left out, so the generator applies its own defaults to them.
+    public static String jstarterCommand(Shell shell, Map<String, String> parameters) {
+        return Stream.concat(Stream.of("jstarter"), parameters.entrySet().stream()
+                .filter(parameter -> parameter.getValue() != null && !parameter.getValue().isBlank())
+                .map(parameter -> shell.option("--" + StarterParameters.optionName(parameter.getKey()),
+                        parameter.getValue().trim()))).collect(Collectors.joining(" "));
+    }
+
+    /** Quotes a value for a POSIX command to paste, only if it needs it. */
     public static String quoteIfNeeded(String value) {
-        return value.matches("[A-Za-z0-9._/-]+") ? value : shellQuote(value);
+        return Shell.POSIX.quoteIfNeeded(value);
     }
 
     /**
-     * Quotes a value for a command to paste. Double quotes work in every shell, Windows ones included, but do not
+     * Quotes a value for a POSIX command to paste. Double quotes work in every shell, Windows ones included, but do not
      * protect characters that POSIX shells expand inside them. Values with those get single quotes instead.
      */
     public static String shellQuote(String value) {
-        return value.matches("[^\"$`\\\\!]+") ? "\"%s\"".formatted(value)
-                : "'%s'".formatted(value.replace("'", "'\\''"));
+        return Shell.POSIX.quote(value);
     }
 
     /** Percent-encodes a matrix parameter value; in a path, '+' would not mean a space. */

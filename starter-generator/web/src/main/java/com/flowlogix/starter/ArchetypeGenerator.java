@@ -17,6 +17,7 @@ package com.flowlogix.starter;
 
 import com.flowlogix.starter.common.DownloadRequest;
 import com.flowlogix.starter.common.ArchetypeMetadata;
+import com.flowlogix.starter.common.Shell;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import lombok.NonNull;
@@ -123,8 +124,15 @@ public class ArchetypeGenerator {
                                                         String projectDirectory) {
         return Stream.concat(Stream.of("mvn", "archetype:generate"),
                 extractParameters(archetype, inputParameters, projectDirectory).entrySet().stream()
-                        .map(entry -> "-D%s=%s".formatted(entry.getKey(), projectDirectory != null
-                                ? entry.getValue() : DownloadRequest.shellQuote(entry.getValue())))).toList();
+                        .map(entry -> "-D%s=%s".formatted(entry.getKey(), entry.getValue()))).toList();
+    }
+
+    /// The Maven command line to paste into the given shell.
+    public static String mavenCommand(ArchetypeMetadata archetype, List<Parameter> inputParameters, Shell shell) {
+        return Stream.concat(Stream.of("mvn", "archetype:generate"),
+                extractParameters(archetype, inputParameters, null).entrySet().stream()
+                        .map(entry -> shell.quotedOption("-D" + entry.getKey(), entry.getValue())))
+                .collect(Collectors.joining(" "));
     }
 
     static String cacheKey(ArchetypeMetadata archetype, List<Parameter> inputParameters) {

@@ -37,6 +37,9 @@ import static org.jboss.arquillian.graphene.Graphene.guardAjax;
 @AppServerLifecycle
 @ArquillianSuiteDeployment
 class StarterPageIT {
+    private static final String DEFAULT_DOWNLOAD =
+            "curl -fsS -o starter.zip \"%sapi/generate\" && unzip -q starter.zip && rm starter.zip";
+
     @ArquillianResource
     private URL baseURL;
 
@@ -65,9 +68,9 @@ class StarterPageIT {
         assertThat(page.getGenerateButtons()).hasSize(2);
         assertThat(page.textInputs()).allSatisfy(input -> assertThat(input.getDomProperty("value")).isEmpty());
         assertThat(page.getOtherPackagingType()).isEmpty();
-        assertThat(page.curlCommand())
-                .as("Default curl uses the bare endpoint without redundant parameters or a trailing slash")
-                .isEqualTo("curl -o \"starter.zip\" \"%sapi/generate\"".formatted(baseURL));
+        assertThat(page.downloadCommand())
+                .as("Default download uses the bare endpoint without redundant parameters or a trailing slash, and unzips")
+                .isEqualTo(DEFAULT_DOWNLOAD.formatted(baseURL));
         assertThat(page.jstarterCommand()).as("Default command has no redundant options").isEqualTo("jstarter");
         assertThat(page.mavenCommand())
                 .as("Direct Maven invocation retains the generator's defaults")
@@ -89,7 +92,7 @@ class StarterPageIT {
         page.getArchetypeVersion().sendKeys("154");
         page.updateCommands();
 
-        assertThat(page.curlCommand()).contains("-o \"myapp.zip\"",
+        assertThat(page.downloadCommand()).contains("-o myapp.zip",
                 "group=com.acme", "artifact=myapp", "projectName=My%20App", "package=com.acme.myapp",
                 "version=2.0", "archetypeVersion=154");
         assertThat(page.jstarterCommand()).startsWith("jstarter ").contains("--group=com.acme",
@@ -103,7 +106,7 @@ class StarterPageIT {
     @Test
     void baseType() {
         page.selectBaseType("GlassFish");
-        assertThat(page.curlCommand()).contains("baseType=glassfish");
+        assertThat(page.downloadCommand()).contains("baseType=glassfish");
         assertThat(page.mavenCommand()).contains("-DbaseType=\"glassfish\"");
     }
 
@@ -112,7 +115,7 @@ class StarterPageIT {
         page.selectPackagingType("JAR");
         assertThat(page.getOtherPackagingType()).isEmpty();
         // the generator defaults to war, so jar has to be explicit
-        assertThat(page.curlCommand()).contains("packagingType=jar");
+        assertThat(page.downloadCommand()).contains("packagingType=jar");
         assertThat(page.mavenCommand()).contains("-DpackagingType=\"jar\"");
     }
 
@@ -122,23 +125,23 @@ class StarterPageIT {
         assertThat(page.getOtherPackagingType()).hasSize(1);
         page.getOtherPackagingType().getFirst().sendKeys("POM");
         page.updateCommands();
-        assertThat(page.curlCommand()).contains("packagingType=pom");
+        assertThat(page.downloadCommand()).contains("packagingType=pom");
         assertThat(page.mavenCommand()).contains("-DpackagingType=\"pom\"");
 
         page.selectPackagingType("EAR");
         assertThat(page.getOtherPackagingType()).isEmpty();
-        assertThat(page.curlCommand()).contains("packagingType=ear");
+        assertThat(page.downloadCommand()).contains("packagingType=ear");
     }
 
     @Test
     void features() {
         for (String feature : FEATURES) {
             page.toggleFeature(feature);
-            assertThat(page.curlCommand()).contains(feature + "=false");
+            assertThat(page.downloadCommand()).contains(feature + "=false");
             assertThat(page.mavenCommand()).contains("-D%s=\"false\"".formatted(feature));
         }
         page.toggleFeature("useShiro");
-        assertThat(page.curlCommand()).as("Restoring a default removes its curl parameter")
+        assertThat(page.downloadCommand()).as("Restoring a default removes its curl parameter")
                 .doesNotContain("useShiro=").contains("useAgenticAI=false");
     }
 
@@ -148,7 +151,7 @@ class StarterPageIT {
         page.getArtifact().sendKeys("<i>$(id)");
         page.updateCommands();
         assertThat(page.jstarterCommand()).contains("--projectName='<b>$(id)'", "--artifact='<i>$(id)'");
-        assertThat(page.curlCommand()).contains("-o '<i>$(id).zip'");
+        assertThat(page.downloadCommand()).contains("-o '<i>$(id).zip'");
         assertThat(page.mavenCommand()).contains("-DprojectName='<b>$(id)'", "-DartifactId='<i>$(id)'");
     }
 
@@ -156,9 +159,67 @@ class StarterPageIT {
     void pathTraversalRejected() {
         guardAjax(page.getArtifact()).sendKeys("../evil");
         guardAjax(page.getGroup()).sendKeys("com.acme");
-        page.updateCommandsRejected();
-        assertThat(page.curlCommand()).doesNotContain("evil");
+        page.updateCommandsRejected(page.getArtifact());
+        assertThat(page.downloadCommand()).doesNotContain("evil");
         assertThat(page.mavenCommand()).doesNotContain("evil");
+    }
+
+    @Test
+    void powerShellCommands() {
+        page.getArtifact().sendKeys("myapp");
+        page.getPackageName().sendKeys("com.acme.myapp");
+        page.updateCommands();
+        page.selectPowerShell();
+
+        assertThat(page.downloadCommand()).as("curl is an alias of Invoke-WebRequest in Windows PowerShell")
+                .startsWith("Invoke-RestMethod -Uri '%sapi/generate/;".formatted(baseURL))
+                .endsWith("' -OutFile myapp.zip; Expand-Archive myapp.zip -DestinationPath .; Remove-Item myapp.zip");
+        assertThat(page.jstarterCommand()).as("Options with a '.' are quoted whole, or PowerShell splits them")
+                .contains("--artifact=myapp", "'--package=com.acme.myapp'");
+        assertThat(page.mavenCommand()).contains("'-DartifactId=myapp'", "'-Dpackage=com.acme.myapp'");
+    }
+
+    @Test
+    void downloadOnly() {
+        page.toggleUnzip();
+        assertThat(page.downloadCommand()).isEqualTo("curl -o \"starter.zip\" \"%sapi/generate\"".formatted(baseURL));
+        page.selectPowerShell();
+        assertThat(page.downloadCommand())
+                .isEqualTo("Invoke-RestMethod -Uri '%sapi/generate' -OutFile starter.zip".formatted(baseURL));
+    }
+
+    @Test
+    void agentPrompt() {
+        String prompt = "Use the flowlogix-new-project skill (https://github.com/flowlogix/skills) to create a new project";
+        assertThat(page.agentPrompt()).isEqualTo(prompt);
+        page.getArtifact().sendKeys("myapp");
+        page.toggleFeature("useShiro");
+        assertThat(page.agentPrompt()).isEqualTo(prompt + ": artifact=myapp, useShiro=false");
+    }
+
+    @Test
+    void shareLink() {
+        assertThat(page.shareLink()).as("No choices, no parameters").doesNotContain("?");
+        page.getArtifact().sendKeys("myapp");
+        page.getProjectName().sendKeys("My App");
+        page.selectBaseType("GlassFish");
+        page.selectPackagingType("Other");
+        page.getOtherPackagingType().getFirst().sendKeys("pom");
+        page.toggleFeature("useShiro");
+        page.updateCommands();
+        String link = page.shareLink();
+        assertThat(link).contains("?", "artifact=myapp", "projectName=My+App", "baseType=glassfish",
+                "packagingType=pom", "useShiro=false");
+        String command = page.downloadCommand();
+
+        page.open(baseURL);
+        assertThat(page.downloadCommand()).as("A new session starts from the defaults").isNotEqualTo(command);
+        page.openLink(link);
+        assertThat(page.getWebDriver().getCurrentUrl()).as("The link's parameters are removed, so a reload keeps changes")
+                .doesNotContain("?");
+        assertThat(page.getArtifact().getDomProperty("value")).isEqualTo("myapp");
+        assertThat(page.getOtherPackagingType()).hasSize(1);
+        assertThat(page.downloadCommand()).isEqualTo(command);
     }
 
     @Test
@@ -166,11 +227,11 @@ class StarterPageIT {
         // Waits for its delayed request, which must not overlap with the reset
         guardAjax(page.getArtifact()).sendKeys("myapp");
         page.toggleFeature("useShiro");
-        assertThat(page.curlCommand()).contains("artifact=myapp", "useShiro=false");
+        assertThat(page.downloadCommand()).contains("artifact=myapp", "useShiro=false");
 
         page.reset();
         assertThat(page.getArtifact().getDomProperty("value")).isEmpty();
-        assertThat(page.curlCommand()).as("Reset restores the default download command")
-                .isEqualTo("curl -o \"starter.zip\" \"%sapi/generate\"".formatted(baseURL));
+        assertThat(page.downloadCommand()).as("Reset restores the default download command")
+                .isEqualTo(DEFAULT_DOWNLOAD.formatted(baseURL));
     }
 }

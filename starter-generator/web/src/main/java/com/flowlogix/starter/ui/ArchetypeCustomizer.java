@@ -22,6 +22,8 @@ import com.flowlogix.starter.ArchetypeCache;
 import com.flowlogix.starter.ArchetypeUpdater;
 import com.flowlogix.starter.common.ArchetypeMetadata;
 import com.flowlogix.starter.common.DownloadRequest;
+import com.flowlogix.starter.common.Shell;
+import com.flowlogix.starter.common.StarterParameters;
 import com.flowlogix.util.ShrinkWrapManipulator;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
@@ -39,12 +41,16 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.net.MalformedURLException;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import static com.flowlogix.starter.ArchetypeGenerator.Parameter;
 import static com.flowlogix.starter.common.StarterParameters.ARCHETYPE_VERSION;
@@ -61,6 +67,8 @@ import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPE;
 public class ArchetypeCustomizer implements Serializable {
     @Serial
     private static final long serialVersionUID = 4L;
+    private static final String AGENT_PROMPT =
+            "Use the flowlogix-new-project skill (https://github.com/flowlogix/skills) to create a new project";
 
     @Inject
     @Delegate
@@ -71,6 +79,12 @@ public class ArchetypeCustomizer implements Serializable {
     private final WarmupBudget warmupBudget = new WarmupBudget();
     @Delegate
     private Fields fields;
+    /// Shell that the commands are written for, which outlasts a reset of the fields
+    @Getter @Setter
+    private Shell shell;
+    /// Whether the download command unpacks the archive too, which is what most people want
+    @Getter @Setter
+    private boolean unzip = true;
 
     private enum BaseType {
         BASE, INFRA, PAYARA, GLASSFISH, QUARKUS
@@ -91,6 +105,9 @@ public class ArchetypeCustomizer implements Serializable {
                 new Flag("useMavenCache", Fields::isUseMavenCache, Fields::setUseMavenCache),
                 new Flag("useCodeCoverage", Fields::isUseCodeCoverage, Fields::setUseCodeCoverage),
                 new Flag("useArquillianGraphene", Fields::isUseArquillianGraphene, Fields::setUseArquillianGraphene));
+
+        /// How each parameter of a shared link sets its field, by the parameter names of the download endpoint
+        private static final Map<String, BiConsumer<Fields, String>> LINK_PARAMETERS = linkParameters();
 
         private record Flag(String name, Predicate<Fields> value, BiConsumer<Fields, Boolean> setter) { }
 
@@ -134,6 +151,46 @@ public class ArchetypeCustomizer implements Serializable {
                     .toList();
         }
 
+        /// Whether the parameters include any that a shared link sets.
+        static boolean isLink(Map<String, String> parameters) {
+            return parameters.keySet().stream().anyMatch(LINK_PARAMETERS::containsKey);
+        }
+
+        /// Sets the choices of a shared link. Values the page does not offer are left at their defaults.
+        void applySharedLink(Map<String, String> parameters) {
+            parameters.forEach((key, value) -> {
+                var setter = LINK_PARAMETERS.get(key);
+                if (setter != null) {
+                    setter.accept(this, value.trim());
+                }
+            });
+        }
+
+        private static Map<String, BiConsumer<Fields, String>> linkParameters() {
+            var parameters = new HashMap<String, BiConsumer<Fields, String>>();
+            parameters.put(GROUP, Fields::setGroup);
+            parameters.put(ARTIFACT, Fields::setArtifact);
+            parameters.put("projectName", Fields::setProjectName);
+            parameters.put(PACKAGE, Fields::setPackageName);
+            parameters.put("version", Fields::setVersion);
+            parameters.put(ARCHETYPE_VERSION, Fields::setArchetypeVersion);
+            parameters.put(BASE_TYPE, (fields, value) -> Stream.of(BaseType.values())
+                    .filter(type -> type.name().equalsIgnoreCase(value)).findFirst().ifPresent(fields::setBaseType));
+            parameters.put(PACKAGING_TYPE, Fields::applyPackagingType);
+            FLAGS.forEach(flag -> parameters.put(flag.name(),
+                    (fields, value) -> flag.setter().accept(fields, Boolean.parseBoolean(value))));
+            return Map.copyOf(parameters);
+        }
+
+        private void applyPackagingType(String value) {
+            if (Stream.of("jar", "war", "ear").anyMatch(value::equalsIgnoreCase)) {
+                packagingType = value.toLowerCase();
+            } else {
+                packagingType = "other";
+                otherPackagingType = value;
+            }
+        }
+
         /// Whether the page offers a packaging choice. Quarkus projects always use quarkus packaging.
         public boolean isPackagingSelectable() {
             return baseType != BaseType.QUARKUS;
@@ -151,6 +208,19 @@ public class ArchetypeCustomizer implements Serializable {
     @PostConstruct
     void init() {
         fields = new Fields(updater.getArchetype());
+        shell = Objects.toString(Faces.getRequestHeader("User-Agent"), "").contains("Windows")
+                ? Shell.POWERSHELL : Shell.POSIX;
+    }
+
+    /// Opens a shared link: its choices replace the current ones, then the page reloads without them,
+    /// so that reloading it later does not undo what the user changed since.
+    public void applyLink() {
+        Map<String, String> parameters = Faces.getRequestParameterMap();
+        if (Fields.isLink(parameters)) {
+            fields = new Fields(updater.getArchetype());
+            fields.applySharedLink(parameters);
+            Faces.redirect(Faces.getRequestURL());
+        }
     }
 
     // here rather than in Fields, because validation looks for it on the bean that the page uses
@@ -193,23 +263,56 @@ public class ArchetypeCustomizer implements Serializable {
                         (map, parameter) -> map.put(parameter.key(), parameter.value()), Map::putAll);
     }
 
-    public String getJstarterCommand() {
-        return DownloadRequest.jstarterCommand(customizedParameters());
+    /// The choices that differ from the generator's defaults and are not blank, trimmed.
+    private Map<String, String> sharedParameters() {
+        return customizedParameters().entrySet().stream()
+                .filter(parameter -> parameter.getValue() != null && !parameter.getValue().isBlank())
+                .collect(LinkedHashMap::new,
+                        (map, parameter) -> map.put(parameter.getKey(), parameter.getValue().trim()), Map::putAll);
     }
 
-    public String getCurlCommand() throws MalformedURLException {
-        var baseURL = Faces.isRequestSecure()
-                ? ShrinkWrapManipulator.toHttpsURL(URI.create(Faces.getRequestBaseURL()).toURL())
-                : Faces.getRequestBaseURL();
-        return DownloadRequest.curlCommand(DownloadRequest.url(
-                DownloadRequest.endpoint(baseURL.toString()), customizedParameters()),
-                getArtifact().isBlank() ? DEFAULT_ARTIFACT : getArtifact().toLowerCase().trim());
+    public String getJstarterCommand() {
+        return DownloadRequest.jstarterCommand(shell, customizedParameters());
+    }
+
+    public String getDownloadCommand() throws MalformedURLException {
+        String artifact = getArtifact().isBlank() ? DEFAULT_ARTIFACT : getArtifact().toLowerCase().trim();
+        return unzip ? DownloadRequest.downloadAndUnzipCommand(shell, getDownloadURL(), artifact)
+                : DownloadRequest.downloadCommand(shell, getDownloadURL(), artifact);
     }
 
     public String getMavenCommand() {
         // Keep explicit defaults because this command bypasses the generator's custom defaults.
-        return String.join(" ", ArchetypeGenerator.generateMavenCommandLine(updater.getArchetype(), getParameters(false).stream()
-                .filter(this::isApplicable).toList(), null));
+        return ArchetypeGenerator.mavenCommand(updater.getArchetype(), getParameters(false).stream()
+                .filter(this::isApplicable).toList(), shell);
+    }
+
+    /// Link to this page with the current choices, which it sets when opened.
+    public String getShareLink() throws MalformedURLException {
+        String query = sharedParameters().entrySet().stream()
+                .map(parameter -> "%s=%s".formatted(parameter.getKey(),
+                        URLEncoder.encode(parameter.getValue(), StandardCharsets.UTF_8)))
+                .collect(Collectors.joining("&"));
+        return externalURL(Faces.getRequestURL()) + (query.isEmpty() ? "" : "?" + query);
+    }
+
+    /// A prompt for an AI coding agent. It names the JStarter skill, with where an agent without it can install it,
+    /// and the choices by their JStarter option names. How to install, run and build is left to the skill.
+    public String getAgentPrompt() {
+        String options = sharedParameters().entrySet().stream()
+                .map(parameter -> StarterParameters.optionName(parameter.getKey()) + "=" + parameter.getValue())
+                .collect(Collectors.joining(", "));
+        return AGENT_PROMPT + (options.isEmpty() ? "" : ": " + options);
+    }
+
+    private String getDownloadURL() throws MalformedURLException {
+        return DownloadRequest.url(DownloadRequest.endpoint(externalURL(Faces.getRequestBaseURL())),
+                customizedParameters());
+    }
+
+    /// The URL as the user sees it, which is HTTPS when the request came in over HTTPS through a proxy.
+    private static String externalURL(String url) throws MalformedURLException {
+        return Faces.isRequestSecure() ? ShrinkWrapManipulator.toHttpsURL(URI.create(url).toURL()).toString() : url;
     }
 
     /// Keeps the session, which other requests may be using.

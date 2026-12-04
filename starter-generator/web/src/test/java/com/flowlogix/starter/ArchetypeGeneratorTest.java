@@ -17,6 +17,7 @@ package com.flowlogix.starter;
 
 import com.flowlogix.starter.ArchetypeGenerator.Parameter;
 import com.flowlogix.starter.common.ArchetypeMetadata;
+import com.flowlogix.starter.common.Shell;
 import com.flowlogix.starter.common.StarterParameters;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,7 +35,7 @@ class ArchetypeGeneratorTest {
         var latest = List.of(new Parameter(StarterParameters.ARCHETYPE_VERSION, "LATEST"));
         var explicit = List.of(new Parameter(StarterParameters.ARCHETYPE_VERSION, "154"));
 
-        assertThat(ArchetypeGenerator.generateMavenCommandLine(archetype, List.of(), null))
+        assertThat(ArchetypeGenerator.mavenCommand(archetype, List.of(), Shell.POSIX))
                 .as("a saved command stays current").contains("-DarchetypeVersion=\"LATEST\"");
         assertThat(ArchetypeGenerator.generateMavenCommandLine(archetype, List.of(), "/project"))
                 .isEqualTo(ArchetypeGenerator.generateMavenCommandLine(archetype, latest, "/project"))
@@ -51,10 +52,10 @@ class ArchetypeGeneratorTest {
         assertThat(ArchetypeGenerator.defaults(archetype)).containsEntry("shiroVersion", "server-shiro")
                 .containsEntry(StarterParameters.PACKAGING_TYPE,
                         StarterParameters.defaultValue(archetype, StarterParameters.PACKAGING_TYPE));
-        assertThat(ArchetypeGenerator.generateMavenCommandLine(archetype, List.of(), null))
+        assertThat(ArchetypeGenerator.mavenCommand(archetype, List.of(), Shell.POSIX))
                 .contains("-DshiroVersion=\"server-shiro\"");
         var explicit = List.of(new Parameter("shiroVersion", "custom-shiro"));
-        assertThat(ArchetypeGenerator.generateMavenCommandLine(archetype, explicit, null))
+        assertThat(ArchetypeGenerator.mavenCommand(archetype, explicit, Shell.POSIX))
                 .contains("-DshiroVersion=\"custom-shiro\"").doesNotContain("-DshiroVersion=\"server-shiro\"");
         assertThat(ArchetypeGenerator.cacheKey(archetype, List.of()))
                 .isEqualTo(ArchetypeGenerator.cacheKey(archetype, List.of(
@@ -64,8 +65,7 @@ class ArchetypeGeneratorTest {
 
     @Test
     void withoutOverrideShiroIsLeftToTheArchetype() {
-        assertThat(ArchetypeGenerator.generateMavenCommandLine(BUNDLED, List.of(), null))
-                .noneMatch(argument -> argument.startsWith("-DshiroVersion="));
+        assertThat(ArchetypeGenerator.mavenCommand(BUNDLED, List.of(), Shell.POSIX)).doesNotContain("-DshiroVersion=");
     }
 
     @ParameterizedTest
@@ -80,7 +80,7 @@ class ArchetypeGeneratorTest {
     void packageDefaultsToTheGroupAndArtifact(String group, String artifact, String expected) {
         var parameters = List.of(new Parameter("groupId", group), new Parameter("artifactId", artifact));
 
-        assertThat(ArchetypeGenerator.generateMavenCommandLine(BUNDLED, parameters, null))
+        assertThat(ArchetypeGenerator.mavenCommand(BUNDLED, parameters, Shell.POSIX))
                 .contains("-Dpackage=\"%s\"".formatted(expected));
     }
 

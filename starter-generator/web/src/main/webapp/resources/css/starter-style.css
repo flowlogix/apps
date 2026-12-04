@@ -9,6 +9,24 @@
         padding: 0.75rem 0 0;
     }
 
+    /* the shell switch and the update button, kept apart by a divider */
+    .command-actions {
+        display: flex;
+        align-items: center;
+        gap: 1.25rem;
+
+        .divider {
+            align-self: stretch;
+            border-inline-start: var(--command-border);
+        }
+    }
+
+    /* a setting of the commands, so it is smaller and quieter than the button that acts */
+    .shell-switch .ui-button {
+        padding: 0.15rem 0.6rem;
+        font-size: 0.8rem;
+    }
+
     .command-box {
         position: relative;
         margin-bottom: 0.4rem;
@@ -19,6 +37,11 @@
         }
 
         pre {
+            /* a single line is still as tall as the copy button with its inset, and centered */
+            box-sizing: border-box;
+            min-block-size: calc(var(--copy-button-size) + 2 * var(--copy-button-inset));
+            display: flex;
+            align-items: center;
             background-color: var(--command-bg);
             /* room for the copy button */
             padding: 0.5rem calc(var(--copy-button-size) + 2 * var(--copy-button-inset)) 0.5rem 0.5rem;
@@ -33,6 +56,11 @@
 
             @media (min-width: 768px) {
                 font-size: 0.75rem;
+            }
+
+            > * {
+                /* lets a long command wrap inside the flex box */
+                min-inline-size: 0;
             }
         }
 

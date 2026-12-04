@@ -18,14 +18,13 @@ package com.flowlogix.starter;
 import com.flowlogix.starter.common.ArchetypeMetadata;
 import lombok.Getter;
 import org.jboss.arquillian.drone.api.annotation.Drone;
-import org.openqa.selenium.By;
+import org.jboss.arquillian.graphene.fragment.Root;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.FindBy;
 import java.net.URL;
 import java.util.List;
 import static org.jboss.arquillian.graphene.Graphene.guardAjax;
-import static org.jboss.arquillian.graphene.Graphene.guardNoRequest;
 import static org.jboss.arquillian.graphene.Graphene.waitGui;
 
 /**
@@ -34,8 +33,8 @@ import static org.jboss.arquillian.graphene.Graphene.waitGui;
 @Getter
 public class StarterPage {
     static final List<String> FEATURES = ArchetypeMetadata.bundled().properties().stream()
-            .filter(property -> property.key().startsWith("use"))
-            .map(ArchetypeMetadata.Property::key).toList();
+            .map(ArchetypeMetadata.Property::key)
+            .filter(key -> key.startsWith("use")).toList();
 
     @Drone
     private WebDriver webDriver;
@@ -58,11 +57,14 @@ public class StarterPage {
     @FindBy(id = "starterForm:archetypeVersion")
     private WebElement archetypeVersion;
 
-    @FindBy(id = "starterForm:baseType")
-    private WebElement baseType;
+    @FindBy(css = "#starterForm\\:baseType label")
+    private List<WebElement> baseTypeLabels;
 
-    @FindBy(id = "starterForm:packagingType")
-    private WebElement packagingType;
+    @FindBy(css = "#starterForm\\:packagingType label")
+    private List<WebElement> packagingTypeLabels;
+
+    @FindBy(css = ".field-checkbox > .ui-chkbox")
+    private List<FeatureCheckbox> featureCheckboxes;
 
     // only rendered when packaging type is other
     @FindBy(id = "starterForm:otherPackagingTypeInput")
@@ -80,11 +82,26 @@ public class StarterPage {
     @FindBy(id = "starterForm:commandTabs:jstarterCommand")
     private WebElement jstarterCommandLabel;
 
-    @FindBy(id = "starterForm:commandTabs:curlCommand")
-    private WebElement curlCommandLabel;
+    @FindBy(id = "starterForm:commandTabs:downloadCommand")
+    private WebElement downloadCommandLabel;
 
     @FindBy(id = "starterForm:commandTabs:mavenCommand")
     private WebElement mavenCommandLabel;
+
+    @FindBy(id = "starterForm:commandTabs:agentCommand")
+    private WebElement agentPromptLabel;
+
+    @FindBy(id = "starterForm:commandTabs:shareCommand")
+    private WebElement shareLinkLabel;
+
+    @FindBy(xpath = "//*[@id = 'starterForm:shell']//div[normalize-space() = 'PowerShell']")
+    private WebElement powerShellButton;
+
+    @FindBy(xpath = "//ul[@role = 'tablist']//a[normalize-space() = 'Download']")
+    private WebElement downloadTab;
+
+    @FindBy(css = "#starterForm\\:commandTabs\\:unzip .ui-chkbox-box")
+    private WebElement unzipCheckbox;
 
     /**
      * Opens the page with a new session, because the backing bean is session scoped.
@@ -105,23 +122,48 @@ public class StarterPage {
         return jstarterCommandLabel.getDomProperty("textContent");
     }
 
-    public String curlCommand() {
-        return curlCommandLabel.getDomProperty("textContent");
+    public String downloadCommand() {
+        return downloadCommandLabel.getDomProperty("textContent");
     }
 
     public String mavenCommand() {
         return mavenCommandLabel.getDomProperty("textContent");
     }
 
+    public String agentPrompt() {
+        return agentPromptLabel.getDomProperty("textContent");
+    }
+
+    public String shareLink() {
+        return shareLinkLabel.getDomProperty("textContent");
+    }
+
+    /// Writes the commands for PowerShell.
+    public void selectPowerShell() {
+        guardAjax(powerShellButton).click();
+    }
+
+    /// Toggles the unzip option, which is on the download tab.
+    public void toggleUnzip() {
+        guardAjax(downloadTab).click();
+        guardAjax(unzipCheckbox).click();
+    }
+
+    /// Opens the page with a shared link.
+    public void openLink(String link) {
+        webDriver.get(link);
+        waitGui(webDriver).until(driver -> artifact.equals(driver.switchTo().activeElement()));
+    }
+
     public void updateCommands() {
         guardAjax(updateCommandsButton).click();
     }
 
-    /**
-     * For input that is rejected by client side validation.
-     */
-    public void updateCommandsRejected() {
-        guardNoRequest(updateCommandsButton).click();
+    /// For input that client side validation rejects: it marks the field instead of sending a request.
+    /// Waiting for the mark is quicker than `guardNoRequest`, which passes only once its whole timeout has run out.
+    public void updateCommandsRejected(WebElement field) {
+        updateCommandsButton.click();
+        waitGui(webDriver).until().element(field).attribute("class").contains("ui-state-error");
     }
 
     public void reset() {
@@ -129,18 +171,37 @@ public class StarterPage {
     }
 
     public void selectBaseType(String label) {
-        selectRadioButton(baseType, label);
+        clickLabel(baseTypeLabels, label);
     }
 
     public void selectPackagingType(String label) {
-        selectRadioButton(packagingType, label);
+        clickLabel(packagingTypeLabels, label);
     }
 
     public void toggleFeature(String feature) {
-        guardAjax(webDriver.findElement(By.id("starterForm:" + feature)).findElement(By.className("ui-chkbox-box"))).click();
+        featureCheckboxes.stream().filter(checkbox -> checkbox.feature().equals(feature))
+                .findFirst().orElseThrow().toggle();
     }
 
-    private static void selectRadioButton(WebElement radioGroup, String label) {
-        guardAjax(radioGroup.findElement(By.xpath(".//label[normalize-space() = '%s']".formatted(label)))).click();
+    private static void clickLabel(List<WebElement> labels, String label) {
+        guardAjax(labels.stream().filter(candidate -> candidate.getText().equals(label))
+                .findFirst().orElseThrow()).click();
+    }
+
+    /// A feature's checkbox, named by the feature it turns on.
+    public static class FeatureCheckbox {
+        @Root
+        private WebElement root;
+
+        @FindBy(className = "ui-chkbox-box")
+        private WebElement box;
+
+        public String feature() {
+            return root.getDomAttribute("id").substring("starterForm:".length());
+        }
+
+        public void toggle() {
+            guardAjax(box).click();
+        }
     }
 }

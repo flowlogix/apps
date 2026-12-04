@@ -1,0 +1,13 @@
+<!--
+    A generated command with its copy button.
+    Parameters: name - prefix of the command's id; command - the text to show; label - what the copy button copies
+-->
+<ui:composition xmlns="http://www.w3.org/1999/xhtml"
+                xmlns:h="jakarta.faces.html"
+                xmlns:ui="jakarta.faces.facelets">
+    <div class="command-box">
+        <pre><h:outputText id="#{name}Command" value="#{command}"/></pre>
+        <button type="button" class="copy-button" title="Copy" aria-label="Copy #{label}"
+                onclick="copyToClipboard(this)"><i class="pi pi-copy"/></button>
+    </div>
+</ui:composition>

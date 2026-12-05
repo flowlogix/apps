@@ -89,3 +89,25 @@
         }
     }
 }
+
+/* the intro under the title: what you get, and where the docs are */
+.how-it-works {
+    max-inline-size: 42rem;
+    margin: 0 auto 1.25rem;
+    text-align: center;
+    text-wrap: balance;
+    color: var(--text-secondary);
+    font-size: 1.05rem;
+    line-height: 1.6;
+}
+
+/* a help icon beside a heading, linking to the docs */
+.doc-link {
+    margin-inline-start: 0.3rem;
+    font-size: 0.85rem;
+    color: var(--text-tertiary);
+
+    &:hover {
+        color: var(--primary-color, #3b82f6);
+    }
+}

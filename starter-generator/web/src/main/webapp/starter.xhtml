@@ -47,9 +47,10 @@
 <h:body>
     <div class="card">
         <h1><strong>Simple, Testable and feature-rich Starter Generator for Maven and Jakarta EE</strong></h1>
-        <p style="text-align: center; color: #666; margin-bottom: 0.5rem;">
-            All fields below are optional. If you don't provide any values, defaults will be used.
-            Click on the Generate button for your personal Jakarta EE comprehensive quick start app.
+        <p class="how-it-works">
+            All fields are optional. Generate Project downloads a ready-to-build Maven project
+            with tests, coverage and checkstyle set up.
+            New to JStarter? <a href="https://docs.flowlogix.com/starter" target="_blank" rel="noopener">Read the guide</a>
         </p>
 
         <p:dialog id="statusDialog" modal="true" widgetVar="statusDialog" header="Generating Project"
@@ -90,7 +91,9 @@
                         </p:inputText>
                     </div>
                     <div class="field col-12 md:col-6">
-                        <h3 class="mt-0 text-600">Base POM type</h3>
+                        <h3 class="mt-0 text-600">Base POM type
+                            <a href="https://docs.flowlogix.com/base-pom" target="_blank" rel="noopener" class="doc-link"
+                               title="What the base POM does" aria-label="Base POM docs"><i class="pi pi-question-circle"/></a></h3>
                         <p:selectOneRadio id="baseType" value="#{archetype.baseType}" layout="lineDirection">
                             <f:selectItem itemLabel="Base" itemValue="BASE"/>
                             <f:selectItem itemLabel="Infra" itemValue="INFRA"/>

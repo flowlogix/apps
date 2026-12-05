@@ -83,8 +83,7 @@ class GeneratorOptions {
                         .formatted(DEFAULT_ARTIFACT)));
         add(PACKAGE, OptionSpec.builder("-p", "--" + PACKAGE).paramLabel("<package>")
                 .description("Base Java package (default: <group>.<artifact>)"));
-        add(ARCHETYPE_VERSION, OptionSpec.builder("--" + ARCHETYPE_VERSION).paramLabel("<version>")
-                .description("Version of the starter archetype"));
+        add(ARCHETYPE_VERSION, archetypeVersion(null));
         ArchetypeMetadata.bundled().properties().forEach(property -> options.put(property.key(),
                 option(ParameterDescriptor.of(property, StarterParameters.defaultValue(property)), null).build()));
 
@@ -146,6 +145,13 @@ class GeneratorOptions {
      */
     String artifact() {
         return Objects.requireNonNullElse(value(ARTIFACT), DEFAULT_ARTIFACT);
+    }
+
+    /// The version of the archetype, with the one the server uses for LATEST as its default, once that is known
+    private static OptionSpec.Builder archetypeVersion(String shownDefault) {
+        return OptionSpec.builder("--" + ARCHETYPE_VERSION).paramLabel("<version>")
+                .description("Version of the starter archetype" + (shownDefault == null ? ""
+                        : " (default: %s)".formatted(shownDefault)));
     }
 
     private static OptionSpec.Builder option(ParameterDescriptor parameter, String shownDefault) {
@@ -229,7 +235,9 @@ class GeneratorOptions {
     private void addServerParameters(CommandSpec spec, List<ParameterDescriptor> parameters) {
         for (ParameterDescriptor parameter : parameters) {
             var previous = options.get(parameter.key());
-            var option = option(parameter, parameter.defaultValue()).build();
+            var option = ARCHETYPE_VERSION.equals(parameter.key())
+                    ? archetypeVersion(parameter.defaultValue()).type(String.class).build()
+                    : option(parameter, parameter.defaultValue()).build();
             if (previous != null) {
                 spec.remove(previous);
             }

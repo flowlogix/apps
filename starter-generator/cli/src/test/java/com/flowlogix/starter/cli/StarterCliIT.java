@@ -170,7 +170,8 @@ class StarterCliIT {
     void helpUsesDefaultsFromSelectedServer(QuarkusMainLauncher launcher) throws IOException {
         byte[] parameters = json("{\"key\":\"packagingType\",\"defaultValue\":\"ear\"}",
                 "{\"key\":\"useShiro\",\"defaultValue\":\"false\",\"flag\":true}",
-                "{\"key\":\"shiroVersion\",\"defaultValue\":\"server-shiro\"}");
+                "{\"key\":\"shiroVersion\",\"defaultValue\":\"server-shiro\"}",
+                "{\"key\":\"archetypeVersion\",\"defaultValue\":\"160\"}");
         try (var generator = new GeneratorStub(HTTP_OK, MediaType.APPLICATION_JSON, parameters)) {
             LaunchResult result = launcher.launch("--generator-url", generator.url().toString(), "--help");
             String help = result.getOutput();
@@ -182,6 +183,7 @@ class StarterCliIT {
                     .containsPattern("--useShiro\\[=<true\\|false>]\\s+default: false")
                     .containsPattern("--shiroVersion=<value>\\s+default: server-shiro")
                     .contains("Base Java package (default: <group>.<artifact>)")
+                    .containsPattern("--archetypeVersion=<version>\\s+Version of the starter archetype \\(default: 160\\)")
                     .doesNotContain("default: war", "default: true",
                             "default: " + StarterParameters.defaultValue(ArchetypeMetadata.bundled(), "shiroVersion"));
             assertThat(generator.getRequests()).containsExactly("/sg/api/parameters");

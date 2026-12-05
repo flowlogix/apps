@@ -71,8 +71,10 @@ public class StarterResource {
     @Produces(MediaType.APPLICATION_JSON)
     public List<ParameterDescriptor> parameters() {
         var archetype = updater.getArchetype();
-        return archetype.properties().stream()
-                .map(property -> ParameterDescriptor.of(property, ArchetypeGenerator.defaults(archetype).get(property.key())))
+        // the version in use is what LATEST stands for, so that clients can show it
+        return Stream.concat(archetype.properties().stream()
+                .map(property -> ParameterDescriptor.of(property, ArchetypeGenerator.defaults(archetype).get(property.key()))),
+                Stream.of(new ParameterDescriptor(ARCHETYPE_VERSION, archetype.version(), null, false)))
                 .toList();
     }
 

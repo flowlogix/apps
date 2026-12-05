@@ -64,7 +64,7 @@ class StarterPageIT {
 
     @Test
     void defaults() {
-        assertThat(page.getWebDriver().getTitle()).isEqualTo("JStarter: Java and Jakarta EE Project Starter");
+        assertThat(page.getWebDriver().getTitle()).isEqualTo("JStarter: No-Boilerplate Java and Jakarta EE Project Starter");
         assertThat(page.getGenerateButtons()).hasSize(2);
         assertThat(page.textInputs()).allSatisfy(input -> assertThat(input.getDomProperty("value")).isEmpty());
         assertThat(page.getOtherPackagingType()).isEmpty();

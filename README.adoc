@@ -1,15 +1,15 @@
-= FlowLogix Web Applications
+= Flow Logix Web Applications
 
 image:https://img.shields.io/jenkins/build?jobUrl=https%3A%2F%2Fjenkins.flowlogix.com%2Fjob%2Fflowlogix-org-repo%2Fjob%2Fapps%2Fjob%2Fmain%2F&style=plastic[Jenkins]
 
-Multi-module Jakarta EE / Maven project containing the FlowLogix website applications.
-Built using the FlowLogix Jakarta EE Components and Apache Shiro.
+Multi-module Jakarta EE / Maven project containing the Flow Logix website applications.
+Built using the Flow Logix Jakarta EE Components and Apache Shiro.
 
 == Modules
 
 * `emailmanager` — Email Manager web application (Junk Mail Eraser, Draft Mail Sender)
-* `contact-us` — Contact Us form web application - link:https://flowlogix.com/contact[Contact FlowLogix]
-* `starter-generator` — Starter project generator - link:https://start.flowlogix.com[Java or Jakarta EE Starter]
+* `contact-us` — Contact Us form web application - link:https://flowlogix.com/contact[Contact Flow Logix]
+* `starter-generator` — JStarter, the no-boilerplate project generator - link:https://start.flowlogix.com[Java or Jakarta EE Starter]
 ** `web` — Web application
 ** `cli` — Command line client of the web application, run with `java -jar starter-generator/cli/target/quarkus-app/quarkus-run.jar`
 ** `common` — Code shared by `web` and `cli`

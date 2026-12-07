@@ -131,7 +131,7 @@
                 <artifactId>flowlogix-quarkus-bom</artifactId>
                 <scope>import</scope>
                 <type>pom</type>
-                <version>154</version>
+                <version>155</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

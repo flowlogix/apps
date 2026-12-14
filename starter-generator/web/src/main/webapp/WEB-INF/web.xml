@@ -26,6 +26,16 @@
         <param-value>true</param-value>
     </context-param>
     <context-param>
+        <!-- Mojarra: 1 year cache, affects production mode only -->
+        <param-name>com.sun.faces.defaultResourceMaxAge</param-name>
+        <param-value>31536000000</param-value>
+    </context-param>
+    <context-param>
+        <!-- adds ?v=<version>-<commit> to resource URLs, so each deployment busts the browser cache -->
+        <param-name>org.omnifaces.VERSIONED_RESOURCE_HANDLER_VERSION</param-name>
+        <param-value>#{environmentInfo.version}</param-value>
+    </context-param>
+    <context-param>
         <param-name>primefaces.CLIENT_SIDE_VALIDATION</param-name>
         <param-value>true</param-value>
     </context-param>

@@ -16,11 +16,11 @@
 package com.flowlogix.starter.ui;
 
 import static java.util.Objects.requireNonNullElseGet;
+import static java.util.function.Predicate.not;
 import static java.util.stream.Collectors.joining;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Named;
 import java.io.InputStream;
-import java.util.Objects;
 import java.util.Properties;
 import java.util.stream.Stream;
 import lombok.Cleanup;
@@ -28,14 +28,14 @@ import lombok.Getter;
 import lombok.SneakyThrows;
 
 /**
- * Build version from {@code git.properties}, written by the git-commit-id plugin.
+ * Build version and commit from {@code git.properties}, written by the git-commit-id plugin.
  * Versions resource URLs via OmniFaces, so each deployment busts the browser cache.
  */
 @Named
 @ApplicationScoped
 public class EnvironmentInfo {
     /**
-     * Project version and commit, such as {@code 1.x-SNAPSHOT-f0e0912}.
+     * Project version without {@code -SNAPSHOT}, and commit, such as {@code 1.x-9c8b0fb}.
      * Blank when built outside of git, which turns resource versioning off.
      */
     @Getter
@@ -47,7 +47,7 @@ public class EnvironmentInfo {
                 InputStream::nullInputStream);
         var props = new Properties();
         props.load(stream);
-        version = Stream.of("git.build.version", "git.commit.id.abbrev")
-                .map(props::getProperty).filter(Objects::nonNull).collect(joining("-"));
+        version = Stream.of(props.getProperty("git.build.version", "").replace("-SNAPSHOT", ""),
+                props.getProperty("git.commit.id.abbrev", "")).filter(not(String::isEmpty)).collect(joining("-"));
     }
 }

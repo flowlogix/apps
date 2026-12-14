@@ -4,7 +4,8 @@
       xmlns:h="jakarta.faces.html"
       xmlns:f="jakarta.faces.core"
       xmlns:p="http://primefaces.org/ui"
-      xmlns:ui="jakarta.faces.facelets">
+      xmlns:ui="jakarta.faces.facelets"
+      xmlns:jsf="jakarta.faces">
 <f:metadata>
     <f:importConstants type="com.flowlogix.starter.common.Shell"/>
     <f:viewAction action="#{archetype.applyLink}"/>
@@ -51,8 +52,22 @@
         <p class="how-it-works">
             All fields are optional. Generate Project downloads a ready-to-build Maven project
             with tests, coverage and checkstyle set up.
-            New to JStarter? <a href="https://docs.flowlogix.com/starter" target="_blank" rel="noopener">Read the guide</a>
+            New to JStarter? <a href="https://docs.flowlogix.com/starter" target="_blank" rel="noopener"
+                                 class="guide-link">
+            <img src="https://dl.flowlogix.com/releases/jstarter/icon.png" alt=""/> Read the guide</a>
+            · <button jsf:id="openSource" type="button" class="open-source-link">
+            <i class="pi pi-github"/> Open source</button>
         </p>
+        <p:overlayPanel for="openSource" showCloseIcon="false" styleClass="open-source-panel">
+            <ul>
+                <li><a href="https://github.com/flowlogix/apps/tree/main/starter-generator" target="_blank" rel="noopener">JStarter</a>
+                    <span>This page and the CLI</span></li>
+                <li><a href="https://github.com/flowlogix/archetype" target="_blank" rel="noopener">Starter Maven archetype</a>
+                    <span>Generates your Maven project</span></li>
+                <li><a href="https://github.com/flowlogix/base-pom" target="_blank" rel="noopener">Maven base-pom</a>
+                    <span>The parent POM your project builds on</span></li>
+            </ul>
+        </p:overlayPanel>
 
         <p:dialog id="statusDialog" modal="true" widgetVar="statusDialog" header="Generating Project"
                   draggable="false" closable="false" resizable="false">

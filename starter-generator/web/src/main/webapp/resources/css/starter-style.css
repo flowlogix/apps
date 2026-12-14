@@ -90,15 +90,56 @@
     }
 }
 
-/* the intro under the title: what you get, and where the docs are */
+/* the intro under the title: what you get, where the docs and the source are */
 .how-it-works {
-    max-inline-size: 42rem;
+    max-inline-size: 52rem;
     margin: 0 auto 1.25rem;
     text-align: center;
     text-wrap: balance;
     color: var(--text-secondary);
     font-size: 1.05rem;
     line-height: 1.6;
+
+    /* no visited color, so the links match the "Open source" button below */
+    a {
+        color: LinkText;
+    }
+
+    .guide-link img {
+        block-size: 1.1em;
+        vertical-align: -0.15em;
+    }
+
+    /* a button, so it can open the overlay panel, that looks like the links around it */
+    .open-source-link {
+        all: unset;
+        color: LinkText;
+        text-decoration: underline;
+        cursor: pointer;
+
+        &:focus-visible {
+            outline: auto;
+        }
+    }
+}
+
+/* the repositories, in the overlay panel under "Open source" */
+.open-source-panel {
+    ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    li {
+        display: grid;
+        padding-block: 0.35rem;
+    }
+
+    span {
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+    }
 }
 
 /* a help icon beside a heading, linking to the docs */

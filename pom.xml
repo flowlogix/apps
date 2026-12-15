@@ -13,15 +13,15 @@
     <parent>
         <groupId>com.flowlogix</groupId>
         <artifactId>payara-pom</artifactId>
-        <version>156</version>
+        <version>157</version>
     </parent>
 
     <properties>
         <checkstyle.suppressionsLocation>${maven.multiModuleProjectDirectory}/src/checkstyle/suppressions.xml</checkstyle.suppressionsLocation>
 
-        <flowlogix.bom.version>155</flowlogix.bom.version>
+        <flowlogix.bom.version>156</flowlogix.bom.version>
         <flowlogix.version>11.9</flowlogix.version>
-        <depchain.version>135</depchain.version>
+        <depchain.version>136</depchain.version>
         <arquillian.graphene.version>3.0.1.Final</arquillian.graphene.version>
         <shiro.version>3.0.2</shiro.version>
         <jandex.skip>false</jandex.skip>

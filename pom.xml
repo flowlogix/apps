@@ -13,21 +13,20 @@
     <parent>
         <groupId>com.flowlogix</groupId>
         <artifactId>payara-pom</artifactId>
-        <version>157</version>
+        <version>159</version>
     </parent>
 
     <properties>
-        <checkstyle.suppressionsLocation>${maven.multiModuleProjectDirectory}/src/checkstyle/suppressions.xml</checkstyle.suppressionsLocation>
-
-        <flowlogix.bom.version>156</flowlogix.bom.version>
+        <flowlogix.bom.version>157</flowlogix.bom.version>
         <flowlogix.version>11.9</flowlogix.version>
         <depchain.version>136</depchain.version>
         <arquillian.graphene.version>3.0.1.Final</arquillian.graphene.version>
         <shiro.version>3.0.2</shiro.version>
-        <jandex.skip>false</jandex.skip>
 
+        <jandex.skip>false</jandex.skip>
         <postgres.provided>true</postgres.provided>
         <pam.provided>false</pam.provided>
+        <checkstyle.suppressionsLocation>${maven.multiModuleProjectDirectory}/src/checkstyle/suppressions.xml</checkstyle.suppressionsLocation>
     </properties>
 
     <modules>
@@ -128,7 +127,7 @@
             <dependency>
                 <groupId>io.opentelemetry</groupId>
                 <artifactId>opentelemetry-api</artifactId>
-                <version>1.69.0</version>
+                <version>1.69.1</version>
             </dependency>
             <dependency>
                 <groupId>net.java.dev.jna</groupId>
@@ -150,30 +149,6 @@
 
     <build>
         <plugins>
-            <plugin>
-                <!-- git.properties in every module; all share one commit, so any copy on a classpath agrees -->
-                <groupId>io.github.git-commit-id</groupId>
-                <artifactId>git-commit-id-maven-plugin</artifactId>
-                <version>10.1.0</version>
-                <executions>
-                    <execution>
-                        <goals>
-                            <goal>revision</goal>
-                        </goals>
-                    </execution>
-                </executions>
-                <configuration>
-                    <failOnNoGitDirectory>false</failOnNoGitDirectory>
-                    <gitDescribe>
-                        <skip>true</skip>
-                    </gitDescribe>
-                    <generateGitPropertiesFile>true</generateGitPropertiesFile>
-                    <includeOnlyProperties>
-                        <includeOnlyProperty>^git.build.(time|version)$</includeOnlyProperty>
-                        <includeOnlyProperty>^git.commit.id.abbrev$</includeOnlyProperty>
-                    </includeOnlyProperties>
-                </configuration>
-            </plugin>
             <plugin>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
@@ -239,6 +214,15 @@
                         </goals>
                     </execution>
                 </executions>
+            </plugin>
+            <plugin>
+                <groupId>io.github.git-commit-id</groupId>
+                <artifactId>git-commit-id-maven-plugin</artifactId>
+                <configuration>
+                    <includeOnlyProperties>
+                        <includeOnlyProperty>git.commit.time</includeOnlyProperty>
+                    </includeOnlyProperties>
+                </configuration>
             </plugin>
         </plugins>
     </build>

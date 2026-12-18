@@ -20,6 +20,7 @@ import static java.util.function.Predicate.not;
 import static java.util.stream.Collectors.joining;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Named;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.Properties;
 import java.util.stream.Stream;
@@ -41,7 +42,7 @@ public class EnvironmentInfo {
     @Getter
     private final String version;
 
-    @SneakyThrows
+    @SneakyThrows(IOException.class)
     public EnvironmentInfo() {
         @Cleanup var stream = requireNonNullElseGet(getClass().getResourceAsStream("/git.properties"),
                 InputStream::nullInputStream);

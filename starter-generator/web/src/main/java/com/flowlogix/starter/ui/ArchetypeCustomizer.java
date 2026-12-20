@@ -87,7 +87,7 @@ public class ArchetypeCustomizer implements Serializable {
     private boolean unzip = true;
 
     private enum BaseType {
-        BASE, INFRA, PAYARA, GLASSFISH, QUARKUS
+        BASE, INFRA, PAYARA, GLASSFISH, WILDFLY, OPENLIBERTY, QUARKUS
     }
 
     /// What the user chose on the page.

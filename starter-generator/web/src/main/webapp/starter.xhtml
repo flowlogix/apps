@@ -106,7 +106,7 @@
                             <p:ajax event="keyup" delay="#{archetype.cacheWarmupDelay}" process="@form" listener="#{archetype.warmCache}"/>
                         </p:inputText>
                     </div>
-                    <div class="field col-12 md:col-6">
+                    <div class="field col-12">
                         <h3 class="mt-0 text-600">Base POM type
                             <a href="https://docs.flowlogix.com/base-pom" target="_blank" rel="noopener" class="doc-link"
                                title="What the base POM does" aria-label="Base POM docs"><i class="pi pi-question-circle"/></a></h3>
@@ -115,20 +115,17 @@
                             <f:selectItem itemLabel="Infra" itemValue="INFRA"/>
                             <f:selectItem itemLabel="Payara" itemValue="PAYARA"/>
                             <f:selectItem itemLabel="GlassFish" itemValue="GLASSFISH"/>
+                            <f:selectItem itemLabel="WildFly" itemValue="WILDFLY"/>
+                            <f:selectItem itemLabel="Open Liberty" itemValue="OPENLIBERTY"/>
                             <f:selectItem itemLabel="Quarkus" itemValue="QUARKUS"/>
                             <p:ajax update="@form" process="@form" listener="#{archetype.warmCache}"/>
                         </p:selectOneRadio>
-                    </div>
-                    <div class="field col-12 md:col-6">
-                        <p:inputText id="version" value="#{archetype.version}" placeholder="Version" styleClass="w-full">
-                            <p:ajax event="keyup" delay="#{archetype.cacheWarmupDelay}" process="@form" listener="#{archetype.warmCache}"/>
-                        </p:inputText>
                     </div>
                 </div>
             </div>
 
             <div class="form-section">
-                <h3 class="mt-0 text-600">Packaging &amp; Archetype</h3>
+                <h3 class="mt-0 text-600">Packaging, Archetype &amp; Versions</h3>
                 <h:panelGroup rendered="#{archetype.packagingSelectable}">
                 <div class="field">
                     <p:selectOneRadio id="packagingType" value="#{archetype.packagingType}" layout="lineDirection">
@@ -145,8 +142,12 @@
                     </p:inputText>
                 </p:panelGrid>
                 </h:panelGroup>
-                <div class="field">
-                    <p:inputText id="archetypeVersion" value="#{archetype.archetypeVersion}" placeholder="Archetype Version to use" styleClass="w-full">
+                <div class="field flex align-items-center gap-2">
+                    <p:inputText id="version" value="#{archetype.version}" placeholder="Project Version" styleClass="flex-1">
+                        <p:ajax event="keyup" delay="#{archetype.cacheWarmupDelay}" process="@form" listener="#{archetype.warmCache}"/>
+                    </p:inputText>
+                    <span class="text-600">|</span>
+                    <p:inputText id="archetypeVersion" value="#{archetype.archetypeVersion}" placeholder="Archetype Version to use" styleClass="flex-1">
                         <p:ajax event="keyup" delay="#{archetype.cacheWarmupDelay}" process="@form" listener="#{archetype.warmCache}"/>
                     </p:inputText>
                 </div>

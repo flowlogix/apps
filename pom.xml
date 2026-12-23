@@ -13,13 +13,13 @@
     <parent>
         <groupId>com.flowlogix</groupId>
         <artifactId>payara-pom</artifactId>
-        <version>159</version>
+        <version>160</version>
     </parent>
 
     <properties>
         <flowlogix.bom.version>157</flowlogix.bom.version>
-        <flowlogix.version>11.9</flowlogix.version>
-        <depchain.version>136</depchain.version>
+        <flowlogix.version>11.9.1</flowlogix.version>
+        <depchain.version>137</depchain.version>
         <arquillian.graphene.version>3.0.1.Final</arquillian.graphene.version>
         <shiro.version>3.0.2</shiro.version>
 

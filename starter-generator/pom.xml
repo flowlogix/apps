@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.flowlogix</groupId>
         <artifactId>quarkus-pom</artifactId>
-        <version>159</version>
+        <version>160</version>
         <relativePath/>
     </parent>
 
@@ -19,7 +19,7 @@
 
     <properties>
         <checkstyle.suppressionsLocation>${maven.multiModuleProjectDirectory}/src/checkstyle/suppressions.xml</checkstyle.suppressionsLocation>
-        <depchain.version>136</depchain.version>
+        <depchain.version>137</depchain.version>
     </properties>
 
     <modules>

@@ -50,7 +50,8 @@ import java.util.concurrent.Callable;
         exitCodeListHeading = "%nExit codes:%n",
         exitCodeList = {"0:Project created (or request printed, with --dry-run)",
                 "1:Generation failed: target directory exists, or the generator failed or could not be reached",
-                "2:Invalid input, refused by the command line or by the generator"})
+                "2:Invalid input, refused by the command line or by the generator"},
+        footer = "%nPrivacy policy: https://docs.flowlogix.com/privacy")
 @RequiredArgsConstructor
 public class StarterCli implements Callable<Integer> {
     private static final String NEXT_STEP = "cd %s && ./mvnw verify";

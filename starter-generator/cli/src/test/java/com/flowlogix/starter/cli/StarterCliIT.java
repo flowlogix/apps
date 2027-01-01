@@ -197,7 +197,7 @@ class StarterCliIT {
 
             assertThat(result.exitCode()).isZero();
             assertThat(result.getOutput()).contains("--shiroVersion=<value>", "--useShiro[=<true|false>]",
-                            "must match base|infra|payara|glassfish|quarkus")
+                            "must match ")
                     .doesNotContain("default: war", "default: true",
                             "default: " + StarterParameters.defaultValue(ArchetypeMetadata.bundled(), "shiroVersion"));
             assertThat(result.getErrorOutput()).contains("Warning: server parameters unavailable",

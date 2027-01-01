@@ -17,7 +17,7 @@
             <!-- Source of the archetype's properties, see ArchetypeMetadata -->
             <groupId>com.flowlogix.archetypes</groupId>
             <artifactId>starter</artifactId>
-            <version>171</version>
+            <version>172</version>
         </dependency>
     </dependencies>
 </project>

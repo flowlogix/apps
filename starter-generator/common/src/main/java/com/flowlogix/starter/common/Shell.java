@@ -70,7 +70,6 @@ public enum Shell {
     /// Quotes a value, so the shell passes it on as it is.
     public abstract String quote(String value);
 
-    /// Quotes a value only if it needs it.
     public abstract String quoteIfNeeded(String value);
 
     /// An option with its value, such as `--name=value`, quoted only as far as needed.

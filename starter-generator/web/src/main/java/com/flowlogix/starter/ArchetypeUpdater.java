@@ -91,22 +91,18 @@ public class ArchetypeUpdater {
     /**
      * Loads the latest release of the archetype if it is not the one in use.
      * A failure leaves the one in use, and is only logged.
-     *
-     * @return whether the archetype changed
      */
     @Synchronized
-    public boolean update() {
+    public void update() {
         if (!enabled) {
-            return false;
+            return;
         }
         try {
             String release = releaseVersion();
-            if (release.equals(archetype.version())) {
-                return false;
+            if (!release.equals(archetype.version())) {
+                archetype = load(release);
+                log.debug("Starter archetype updated to version {}", release);
             }
-            archetype = load(release);
-            log.debug("Starter archetype updated to version {}", release);
-            return true;
         } catch (Exception e) {
             // including what ArchetypeMetadata throws sneakily
             // a repository that asks to slow down gets it anyway with the next hourly check
@@ -115,18 +111,15 @@ public class ArchetypeUpdater {
                     ? Level.DEBUG : Level.WARN)
                     .log("Could not check for a new starter archetype, staying with version {}: {}",
                             archetype.version(), e.toString());
-            return false;
         }
     }
 
-    /// The latest release in the repository
     String releaseVersion() throws IOException {
         try (var metadata = mavenCentral.metadata()) {
             return ArchetypeMetadata.releaseVersion(metadata);
         }
     }
 
-    /// A release of the archetype, read from its jar in the repository
     ArchetypeMetadata load(String release) throws IOException {
         try (var jar = new ZipInputStream(mavenCentral.file(release, "starter-%s.jar".formatted(release)))) {
             return withServerDefaults(ArchetypeMetadata.read(release, descriptor(jar, release)));

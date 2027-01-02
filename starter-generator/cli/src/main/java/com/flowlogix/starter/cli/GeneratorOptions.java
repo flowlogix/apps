@@ -45,8 +45,10 @@ import static com.flowlogix.starter.common.StarterParameters.BASE_TYPE;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_ARTIFACT;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_GROUP;
 import static com.flowlogix.starter.common.StarterParameters.GROUP;
+import static com.flowlogix.starter.common.StarterParameters.LATEST;
 import static com.flowlogix.starter.common.StarterParameters.PACKAGE;
 import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPE;
+import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPES;
 
 /**
  * The generator's parameters as command line options: one for each property the archetype declares,
@@ -56,7 +58,7 @@ import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPE;
 class GeneratorOptions {
     /// Flags that stand for a value of a parameter, such as `--war` for `--packagingType=war`
     private static final Map<String, List<String>> ALIASES = Map.of(
-            PACKAGING_TYPE, List.of("jar", "war", "ear"),
+            PACKAGING_TYPE, PACKAGING_TYPES,
             BASE_TYPE, List.of("base", "infra", "quarkus"));
     private final Map<String, OptionSpec> options = new LinkedHashMap<>();
     private final Map<String, Map<String, OptionSpec>> aliases = new LinkedHashMap<>();
@@ -225,7 +227,7 @@ class GeneratorOptions {
     }
 
     private boolean isArchetypeVersionSelected() {
-        return value(ARCHETYPE_VERSION) != null && !"LATEST".equals(value(ARCHETYPE_VERSION));
+        return value(ARCHETYPE_VERSION) != null && !LATEST.equals(value(ARCHETYPE_VERSION));
     }
 
     private static URI endpoint(StarterCli command) {

@@ -111,13 +111,13 @@
                             <a href="https://docs.flowlogix.com/base-pom" target="_blank" rel="noopener" class="doc-link"
                                title="What the base POM does" aria-label="Base POM docs"><i class="pi pi-question-circle"/></a></h3>
                         <p:selectOneRadio id="baseType" value="#{archetype.baseType}" layout="lineDirection">
-                            <f:selectItem itemLabel="Base" itemValue="BASE"/>
-                            <f:selectItem itemLabel="Infra" itemValue="INFRA"/>
-                            <f:selectItem itemLabel="Payara" itemValue="PAYARA"/>
-                            <f:selectItem itemLabel="GlassFish" itemValue="GLASSFISH"/>
-                            <f:selectItem itemLabel="WildFly" itemValue="WILDFLY"/>
-                            <f:selectItem itemLabel="Open Liberty" itemValue="OPENLIBERTY"/>
-                            <f:selectItem itemLabel="Quarkus" itemValue="QUARKUS"/>
+                            <f:selectItem itemLabel="Base" itemValue="base"/>
+                            <f:selectItem itemLabel="Infra" itemValue="infra"/>
+                            <f:selectItem itemLabel="Payara" itemValue="payara"/>
+                            <f:selectItem itemLabel="GlassFish" itemValue="glassfish"/>
+                            <f:selectItem itemLabel="WildFly" itemValue="wildfly"/>
+                            <f:selectItem itemLabel="Open Liberty" itemValue="openliberty"/>
+                            <f:selectItem itemLabel="Quarkus" itemValue="quarkus"/>
                             <p:ajax update="@form" process="@form" listener="#{archetype.warmCache}"/>
                         </p:selectOneRadio>
                     </div>
@@ -228,7 +228,7 @@
                     <p:tab title="JStarter">
                         <ui:include src="/WEB-INF/includes/command-box.xhtml">
                             <ui:param name="name" value="jstarter"/>
-                            <ui:param name="command" value="#{archetype.jstarterCommand}"/>
+                            <ui:param name="command" value="#{archetype.JStarterCommand}"/>
                             <ui:param name="label" value="JStarter command"/>
                         </ui:include>
                         <small class="text-600">Requires the JStarter CLI

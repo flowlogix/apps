@@ -17,6 +17,7 @@ package com.flowlogix.starter.cli;
 
 import com.flowlogix.starter.cli.GeneratorClient.GeneratorException;
 import com.flowlogix.starter.common.DownloadRequest;
+import com.flowlogix.starter.common.Shell;
 import io.quarkus.picocli.runtime.annotations.TopCommand;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.json.bind.Jsonb;
@@ -83,12 +84,10 @@ public class StarterCli implements Callable<Integer> {
     /// What a successful run prints: text, or with `--json`, the record itself.
     @RegisterForReflection
     public sealed interface Result {
-        /// A created project, and the command that builds and verifies it.
         // JSON-B reads the records reflectively, which a native image only allows when registered
         @JsonbPropertyOrder({"projectDir", "nextStep"})
         record Created(String projectDir, String nextStep) implements Result { }
 
-        /// A project that would be created, and the commands that download, unpack, then build and verify it.
         @JsonbPropertyOrder({"projectDir", "curlCommand", "unpackCommand", "nextStep"})
         record DryRun(String projectDir, String curlCommand, String unpackCommand, String nextStep) implements Result { }
 
@@ -115,16 +114,16 @@ public class StarterCli implements Callable<Integer> {
             return 1;
         }
 
-        String nextStep = NEXT_STEP.formatted(DownloadRequest.quoteIfNeeded(projectDir.toString()));
+        String nextStep = NEXT_STEP.formatted(Shell.POSIX.quoteIfNeeded(projectDir.toString()));
         Map<String, String> parameters = options.parameters();
         URI downloadUrl = URI.create(DownloadRequest.endpoint(generatorUrl.toString()));
         if (dryRun) {
             String curlCommand = DownloadRequest.curlCommand(
                     DownloadRequest.url(downloadUrl.toString(), parameters), options.artifact());
             Path parentDir = projectDir.getParent();
-            String unpackDir = DownloadRequest.quoteIfNeeded(parentDir.toString());
+            String unpackDir = Shell.POSIX.quoteIfNeeded(parentDir.toString());
             String unpackCommand = (Files.exists(parentDir) ? "" : MAKE_DIR.formatted(unpackDir))
-                    + UNPACK.formatted(DownloadRequest.quoteIfNeeded(options.artifact() + ".zip"), unpackDir);
+                    + UNPACK.formatted(Shell.POSIX.quoteIfNeeded(options.artifact() + ".zip"), unpackDir);
             print(new Result.DryRun(projectDir.toString(), curlCommand, unpackCommand, nextStep));
             return 0;
         }

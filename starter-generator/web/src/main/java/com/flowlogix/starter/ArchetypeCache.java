@@ -17,6 +17,10 @@ package com.flowlogix.starter;
 
 import com.flowlogix.starter.ArchetypeGenerator.Parameter;
 import com.flowlogix.starter.common.ArchetypeMetadata;
+import com.github.benmanes.caffeine.cache.AsyncLoadingCache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Expiry;
+import com.github.benmanes.caffeine.cache.Ticker;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
@@ -30,6 +34,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.Synchronized;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.io.file.PathUtils;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import java.io.IOException;
 import java.io.InputStream;
@@ -37,28 +42,21 @@ import java.io.OutputStream;
 import java.io.Serial;
 import java.io.Serializable;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.SequencedMap;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.BooleanSupplier;
-import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.concurrent.Executor;
 
 import static com.flowlogix.starter.common.StarterParameters.BASE_TYPE;
 import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPE;
+import static java.util.function.Predicate.not;
 
 /**
- * Node-local disk ZIPs indexed by normalized cURL commands.
+ * Generated projects as ZIP files, so that the same choices are generated once, and Maven does not run
+ * while a user waits for the most common ones.
  */
 @Slf4j
 @ApplicationScoped
@@ -84,277 +82,182 @@ public class ArchetypeCache {
     boolean warmupEnabled;
     @Resource
     ManagedExecutorService executor;
+    Path cacheDirectory;
 
-    private final Clock clock;
-    private final Path cacheDirectory = Path.of(System.getProperty("java.io.tmpdir"), "starter-cache").toAbsolutePath();
     @Getter
     @Inject
     @ConfigProperty(name = "com.flowlogix.starter.cache-warmup-delay-ms", defaultValue = "2000")
     private int cacheWarmupDelay;
-    private final SequencedMap<String, CachedZip> entries = new LinkedHashMap<>();
-    private final Map<String, CompletableFuture<CachedZip>> pending = new HashMap<>();
-    /// Refreshes expired warmed projects one at a time; a new run starts only after this one completes
-    private CompletableFuture<?> refreshing = CompletableFuture.completedFuture(null);
-    private boolean closed;
+    private final Ticker ticker;
+    private AsyncLoadingCache<Key, Zip> zipsCache;
+    /// Pinned projects being generated, one after another
+    private CompletableFuture<?> warming = CompletableFuture.completedFuture(null);
 
     @SuppressWarnings("unused")
     public ArchetypeCache() {
-        this(Clock.systemUTC());
+        this(Ticker.systemTicker());
     }
 
-    /**
-     * Per-session budget for speculative generations, independent of cached downloads.
-     */
+    /// Limits how many projects a user's choices generate ahead of a download, per minute
     public static class WarmupBudget implements Serializable {
         @Serial
-        private static final long serialVersionUID = 1L;
+        private static final long serialVersionUID = 2L;
         private static final int GENERATIONS = 5;
-        private int generations;
-        private Instant resumeAt = Instant.MIN;
+        private static final long PAUSE = Duration.ofMinutes(1).toNanos();
+        // ticker readings mean nothing in another JVM, so the budget starts over there
+        private transient int generations;
+        private transient long resumeAt;
 
         @Synchronized
-        private boolean acquire(Instant now) {
+        boolean acquire(long now) {
             if (generations == GENERATIONS) {
-                if (now.isBefore(resumeAt)) {
+                if (now - resumeAt < 0) {
                     return false;
                 }
                 generations = 0;
             }
             if (++generations == GENERATIONS) {
-                resumeAt = now.plus(Duration.ofMinutes(1));
+                resumeAt = now + PAUSE;
             }
             return true;
         }
     }
 
-    public sealed interface Result {
-        record Download(@NonNull InputStream input) implements Result, AutoCloseable {
-            @SneakyThrows(IOException.class)
-            public void write(OutputStream outputStream) {
-                try (input) {
-                    input.transferTo(outputStream);
-                }
-            }
-
-            @Override
-            @SneakyThrows(IOException.class)
-            public void close() {
-                input.close();
-            }
-        }
-
-        record InvalidRecord(int status, String output) implements Result { }
-    }
-
-    private record CachedZip(Path path, int status, String output, Instant created) {
+    public record Download(@NonNull InputStream input) implements AutoCloseable {
         @SneakyThrows(IOException.class)
-        void delete() {
-            Files.deleteIfExists(path);
+        public void write(OutputStream outputStream) {
+            try (input) {
+                input.transferTo(outputStream);
+            }
+        }
+
+        @Override
+        @SneakyThrows(IOException.class)
+        public void close() {
+            input.close();
         }
     }
+
+    /// The archetype is part of the key, so that a new release is not served projects of the previous one
+    record Key(ArchetypeMetadata archetype, Map<String, String> parameters) {
+        static Key of(ArchetypeMetadata archetype, List<Parameter> parameters) {
+            return new Key(archetype, ArchetypeGenerator.customized(archetype, parameters));
+        }
+    }
+
+    private record Zip(Path path, long created) { }
 
     @PostConstruct
     @SneakyThrows(IOException.class)
-    void checkParameters() {
+    void init() {
         if (hours < 1 || maxEntries < 1) {
             throw new IllegalArgumentException("Cache hours and maximum entries must be positive");
         }
-        Files.createDirectories(cacheDirectory);
+        cacheDirectory = Files.createTempDirectory("starter-cache-");
         log.info("Archetype ZIP cache location: {}", cacheDirectory);
-    }
-
-    /**
-     * Generates the default WAR, JAR and Quarkus projects ahead of requests, one after another,
-     * without waiting for them.
-     */
-    public void warmDefaults() {
-        inSequence(PINNED, parameters -> warm(parameters, null));
-    }
-
-    /// Runs `step` for each item once the previous one has finished, successfully or not, without waiting.
-    /// The result completes after the last one.
-    private static <T> CompletableFuture<?> inSequence(Collection<T> items, Function<T, CompletableFuture<?>> step) {
-        CompletableFuture<?> previous = CompletableFuture.completedFuture(null);
-        for (var item : items) {
-            previous = previous.handle((_, _) -> null).thenCompose(_ -> step.apply(item));
-        }
-        return previous;
-    }
-
-    /// Pinned projects by cache key, which includes the archetype version: those of an older one expire as usual
-    private static Map<String, List<Parameter>> pinned(ArchetypeMetadata archetype) {
-        return PINNED.stream().collect(Collectors.toMap(parameters -> ArchetypeGenerator.cacheKey(archetype, parameters),
-                Function.identity()));
-    }
-
-    public CompletableFuture<?> warm(List<Parameter> parameters, WarmupBudget budget) {
-        if (warmupEnabled) {
-            return getOrGenerateZip(parameters, () -> budget == null || budget.acquire(clock.instant()));
-        }
-        return CompletableFuture.completedFuture(null);
-    }
-
-    public Result download(List<Parameter> parameters) {
-        return requestDownload(parameters).join();
-    }
-
-    @Synchronized
-    CompletableFuture<Result> requestDownload(List<Parameter> parameters) {
-        // Register under the same lock used to complete generation and evict ZIPs.
-        return getOrGenerateZip(parameters, () -> true).thenApply(this::openDownload);
+        zipsCache = Caffeine.newBuilder().executor(executor).ticker(ticker).maximumSize(maxEntries)
+                // pinned projects are replaced by warmDefaults, and stay until their replacement is generated
+                .expireAfter(Expiry.writing((Key key, Zip _) -> isPinned(key)
+                        ? Duration.ofNanos(Long.MAX_VALUE) : Duration.ofHours(hours)))
+                .removalListener((_, zip, _) -> delete(zip))
+                .buildAsync(this::generateZip);
     }
 
     @SneakyThrows(IOException.class)
-    private Result openDownload(CachedZip zip) {
-        if (zip.status != 0) {
-            return new Result.InvalidRecord(zip.status, zip.output);
-        }
-        // Open before eviction unlinks the ZIP; active streams remain valid on the local filesystem.
-        return new Result.Download(Files.newInputStream(zip.path));
-    }
-
-    @Synchronized
-    private CompletableFuture<CachedZip> getOrGenerateZip(List<Parameter> parameters, BooleanSupplier allowGeneration) {
-        if (closed) {
-            throw new IllegalStateException("Archetype cache is closed");
-        }
-        evictExpired();
-        // the same archetype for the key and the generation, even if it is updated in between
-        var archetype = updater.getArchetype();
-        String key = ArchetypeGenerator.cacheKey(archetype, parameters);
-        log.debug("Requesting cached archetype ZIP for key '{}'", key);
-        CachedZip existing = entries.get(key);
-        if (existing != null) {
-            return CompletableFuture.completedFuture(existing);
-        }
-        return scheduleGeneration(key, archetype, parameters, allowGeneration);
-    }
-
-    private CompletableFuture<CachedZip> scheduleGeneration(String key, ArchetypeMetadata archetype,
-                                                            List<Parameter> parameters, BooleanSupplier allowGeneration) {
-        var future = pending.get(key);
-        if (future == null) {
-            if (!allowGeneration.getAsBoolean()) {
-                return CompletableFuture.completedFuture(null);
-            }
-            future = new CompletableFuture<>();
-            pending.put(key, future);
-            var result = future;
-            var snapshot = List.copyOf(parameters);
-            try {
-                executor.execute(() -> generate(key, archetype, snapshot, result));
-            } catch (RuntimeException e) {
-                pending.remove(key);
-                throw e;
-            }
-        }
-        return future;
-    }
-
-    private void generate(String key, ArchetypeMetadata archetype, List<Parameter> parameters,
-                          CompletableFuture<CachedZip> future) {
-        CachedZip zip = null;
+    public Download download(List<Parameter> parameters) {
+        var key = Key.of(updater.getArchetype(), parameters);
         try {
-            zip = generateZip(archetype, parameters);
-            cacheGenerated(key, zip, future);
-        } catch (Exception e) {
-            if (zip != null && zip.status == 0) {
-                try {
-                    zip.delete();
-                } catch (Exception cleanupFailure) {
-                    e.addSuppressed(cleanupFailure);
-                }
-            }
-            failGeneration(key, future, e);
-            log.error("Failed to generate cached archetype ZIP", e);
+            return open(key);
+        } catch (NoSuchFileException e) {
+            // evicted between generation and opening; an open download stays readable
+            zipsCache.synchronous().invalidate(key);
+            return open(key);
         }
     }
 
+    public void warm(List<Parameter> parameters, WarmupBudget budget) {
+        var key = Key.of(updater.getArchetype(), parameters);
+        if (warmupEnabled && zipsCache.getIfPresent(key) == null && budget.acquire(ticker.read())) {
+            zipsCache.get(key);
+        }
+    }
+
+    /// Generates the pinned projects of the archetype in use that are missing or old, one after another so as not
+    /// to overload the server, and drops the projects of a previous archetype
     @Synchronized
-    private void cacheGenerated(String key, CachedZip zip, CompletableFuture<CachedZip> future) {
-        if (closed && zip.status == 0) {
-            zip.delete();
-            failGeneration(key, future, new CancellationException("Archetype cache is closed"));
-            return;
-        }
-        if (zip.status == 0) {
-            evictExpired();
-            while (!entries.containsKey(key) && entries.size() >= maxEntries) {
-                entries.firstEntry().getValue().delete();
-                entries.pollFirstEntry();
-            }
-            CachedZip previous = entries.get(key);
-            if (previous != null) {
-                previous.delete();
-            }
-            entries.put(key, zip);
-        }
-        pending.remove(key);
-        future.complete(zip);
-    }
-
-    @Synchronized
-    private void failGeneration(String key, CompletableFuture<CachedZip> future, Exception failure) {
-        pending.remove(key);
-        future.completeExceptionally(failure);
-    }
-
-    private CachedZip generateZip(ArchetypeMetadata archetype, List<Parameter> parameters) throws IOException {
-        Path path = null;
-        try (var result = generator.generateArchetype(archetype, parameters)) {
-            if (result.status() != 0) {
-                if (!result.suppressed()) {
-                    log.warn("Archetype generation failed with status {}: {}", result.status(), result.output());
-                }
-                return new CachedZip(null, result.status(), result.output(), clock.instant());
-            }
-            path = Files.createTempFile(cacheDirectory, "starter-generator-cache-", ".zip");
-            try (var output = Files.newOutputStream(path)) {
-                ArchetypeGenerator.createZipFile(result.temporaryPath(), output);
-            }
-            return new CachedZip(path, 0, "", clock.instant());
-        } catch (IOException | RuntimeException e) {
-            if (path != null) {
-                Files.deleteIfExists(path);
-            }
-            throw e;
-        }
-    }
-
-    @Synchronized
-    void evictExpired() {
-        Instant cutoff = clock.instant().minus(Duration.ofHours(hours));
+    public void warmDefaults() {
         var archetype = updater.getArchetype();
-        var pinned = pinned(archetype);
-        List<String> expiredPinned = new ArrayList<>();
-        var iterator = entries.entrySet().iterator();
-        while (iterator.hasNext()) {
-            var entry = iterator.next();
-            CachedZip zip = entry.getValue();
-            if (!zip.created.isAfter(cutoff)) {
-                if (pinned.containsKey(entry.getKey())) {
-                    expiredPinned.add(entry.getKey());
-                } else {
-                    zip.delete();
-                    iterator.remove();
-                }
+        zipsCache.synchronous().asMap().keySet().removeIf(not(key -> key.archetype().equals(archetype)));
+        zipsCache.synchronous().cleanUp();
+        if (warmupEnabled && warming.isDone()) {
+            CompletableFuture<?> previous = CompletableFuture.completedFuture(null);
+            for (var parameters : PINNED) {
+                previous = previous.handle((_, _) -> null).thenCompose(_ -> refreshIfOld(Key.of(archetype, parameters)));
             }
-        }
-        if (warmupEnabled && !closed && refreshing.isDone() && !expiredPinned.isEmpty()) {
-            // each step runs under this lock: generations complete only in synchronized methods
-            refreshing = inSequence(expiredPinned, key -> closed ? CompletableFuture.completedFuture(null)
-                    : scheduleGeneration(key, archetype, pinned.get(key), () -> true));
+            warming = previous;
         }
     }
 
     @PreDestroy
-    @Synchronized
+    @SneakyThrows(IOException.class)
     void close() {
-        closed = true;
-        pending.values().forEach(future ->
-                future.completeExceptionally(new CancellationException("Archetype cache is closed")));
-        pending.clear();
-        entries.values().forEach(CachedZip::delete);
-        entries.clear();
+        zipsCache.synchronous().invalidateAll();
+        PathUtils.deleteDirectory(cacheDirectory);
+    }
+
+    @SneakyThrows(IOException.class)
+    private Download open(Key key) throws NoSuchFileException {
+        // the synchronous view rethrows the generator's own exceptions, such as a GenerationException
+        return new Download(Files.newInputStream(zipsCache.synchronous().get(key).path()));
+    }
+
+    private CompletableFuture<?> refreshIfOld(Key key) {
+        var existing = zipsCache.getIfPresent(key);
+        if (existing == null) {
+            return zipsCache.get(key);
+        }
+        // a failed refresh keeps the previous project
+        return existing.thenCompose(zip -> ticker.read() - zip.created() < Duration.ofHours(hours).toNanos()
+                ? existing : zipsCache.synchronous().refresh(key));
+    }
+
+    private boolean isPinned(Key key) {
+        return warmupEnabled && PINNED.stream().anyMatch(parameters -> Key.of(key.archetype(), parameters).equals(key));
+    }
+
+    /// Completes the future itself, so that Caffeine sees the exception rather than a CompletionException,
+    /// and does not log a cancellation
+    private CompletableFuture<Zip> generateZip(Key key, Executor executor) {
+        var zip = new CompletableFuture<Zip>();
+        executor.execute(() -> {
+            try {
+                zip.complete(createZip(key));
+            } catch (Exception e) {
+                zip.completeExceptionally(e);
+            }
+        });
+        return zip;
+    }
+
+    private Zip createZip(Key key) throws IOException {
+        var parameters = key.parameters().entrySet().stream()
+                .map(parameter -> new Parameter(parameter.getKey(), parameter.getValue())).toList();
+        try (var project = generator.generateArchetype(key.archetype(), parameters)) {
+            Path path = Files.createTempFile(cacheDirectory, "project-", ".zip");
+            try (var output = Files.newOutputStream(path)) {
+                ArchetypeGenerator.createZipFile(project.directory(), output);
+            } catch (IOException | RuntimeException e) {
+                Files.deleteIfExists(path);
+                throw e;
+            }
+            return new Zip(path, ticker.read());
+        }
+    }
+
+    @SneakyThrows(IOException.class)
+    private static void delete(Zip zip) {
+        if (zip != null) {
+            Files.deleteIfExists(zip.path());
+        }
     }
 }

@@ -25,6 +25,11 @@
             <artifactId>commons-compress</artifactId>
             <version>1.28.0</version>
         </dependency>
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+            <version>3.3.1</version>
+        </dependency>
     </dependencies>
 
     <profiles>

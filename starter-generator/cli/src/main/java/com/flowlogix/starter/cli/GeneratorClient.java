@@ -79,8 +79,7 @@ class GeneratorClient {
     void generate(Map<String, String> parameters, Path projectDir) throws GeneratorException {
         var endpoint = UriBuilder.fromUri(generatorUrl).path(DownloadRequest.GENERATE_PATH + "/");
         parameters.forEach(endpoint::matrixParam);
-        var generator = RestClientBuilder.newBuilder().baseUri(endpoint.build())
-                .property("microprofile.rest.client.disable.default.mapper", true).build(GeneratorApi.class);
+        var generator = client(endpoint.build(), RestClientBuilder.newBuilder());
         try (Response response = generator.download()) {
             if (response.getStatus() != Status.OK.getStatusCode()) {
                 throw failure(response);
@@ -99,9 +98,8 @@ class GeneratorClient {
      * The archetype parameters the generator accepts, with its effective defaults.
      */
     List<ParameterDescriptor> parameters() throws GeneratorException {
-        var generator = RestClientBuilder.newBuilder().baseUri(generatorUrl)
-                .connectTimeout(2, TimeUnit.SECONDS).readTimeout(2, TimeUnit.SECONDS)
-                .property("microprofile.rest.client.disable.default.mapper", true).build(GeneratorApi.class);
+        var generator = client(generatorUrl, RestClientBuilder.newBuilder()
+                .connectTimeout(2, TimeUnit.SECONDS).readTimeout(2, TimeUnit.SECONDS));
         try (Response response = generator.parameters()) {
             if (response.getStatus() != Status.OK.getStatusCode()) {
                 throw failure(response);
@@ -110,6 +108,12 @@ class GeneratorClient {
         } catch (ProcessingException | JsonbException e) {
             throw new GeneratorException("Could not read server parameters: " + ExceptionUtils.getRootCauseMessage(e), false);
         }
+    }
+
+    // error responses are read here, not thrown by the client
+    private static GeneratorApi client(URI uri, RestClientBuilder builder) {
+        return builder.baseUri(uri).property("microprofile.rest.client.disable.default.mapper", true)
+                .build(GeneratorApi.class);
     }
 
     private static GeneratorException failure(Response response) {

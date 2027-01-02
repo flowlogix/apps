@@ -19,6 +19,7 @@ import com.flowlogix.starter.cli.StarterCli.Result.Created;
 import com.flowlogix.starter.cli.StarterCli.Result.DryRun;
 import com.flowlogix.starter.common.ArchetypeMetadata;
 import com.flowlogix.starter.common.DownloadRequest;
+import com.flowlogix.starter.common.Shell;
 import com.flowlogix.starter.common.StarterParameters;
 import io.quarkus.test.junit.main.LaunchResult;
 import io.quarkus.test.junit.main.QuarkusMainLauncher;
@@ -118,7 +119,7 @@ class StarterCliIT {
         assertThat(fromJson(result, DryRun.class)).isEqualTo(new DryRun(project,
                 "curl -o \"app.zip\" \"https://example.com/sg/api/generate/;group=com.acme;artifact=app\"",
                 "mkdir -p %1$s && unzip -q app.zip -d %1$s && rm app.zip".formatted(
-                        DownloadRequest.shellQuote(dir.resolve("my apps").toString())), nextStep(project)));
+                        Shell.POSIX.quote(dir.resolve("my apps").toString())), nextStep(project)));
         assertThat(result.getOutput()).as("In the order the commands run")
                 .containsSubsequence("projectDir", "curlCommand", "unpackCommand", "nextStep");
     }
@@ -151,7 +152,7 @@ class StarterCliIT {
     }
 
     private static String nextStep(String project) {
-        return "cd %s && ./mvnw verify".formatted(DownloadRequest.shellQuote(project));
+        return "cd %s && ./mvnw verify".formatted(Shell.POSIX.quote(project));
     }
 
     @SneakyThrows
@@ -197,7 +198,7 @@ class StarterCliIT {
 
             assertThat(result.exitCode()).isZero();
             assertThat(result.getOutput()).contains("--shiroVersion=<value>", "--useShiro[=<true|false>]",
-                            "must match ")
+                            "must match")
                     .doesNotContain("default: war", "default: true",
                             "default: " + StarterParameters.defaultValue(ArchetypeMetadata.bundled(), "shiroVersion"));
             assertThat(result.getErrorOutput()).contains("Warning: server parameters unavailable",

@@ -15,12 +15,12 @@
  */
 package com.flowlogix.starter.ui;
 
-import com.flowlogix.starter.ArchetypeCache.Result.InvalidRecord;
+import com.flowlogix.starter.ArchetypeCache;
 import com.flowlogix.starter.ArchetypeCache.WarmupBudget;
 import com.flowlogix.starter.ArchetypeGenerator;
-import com.flowlogix.starter.ArchetypeCache;
 import com.flowlogix.starter.ArchetypeUpdater;
 import com.flowlogix.starter.common.ArchetypeMetadata;
+import com.flowlogix.starter.common.ArchetypeMetadata.Property;
 import com.flowlogix.starter.common.DownloadRequest;
 import com.flowlogix.starter.common.Shell;
 import com.flowlogix.starter.common.StarterParameters;
@@ -34,6 +34,7 @@ import jakarta.ws.rs.core.MediaType;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Delegate;
+import org.apache.commons.lang3.StringUtils;
 import org.omnifaces.util.Faces;
 import org.primefaces.model.DefaultStreamedContent;
 import org.primefaces.model.StreamedContent;
@@ -55,12 +56,18 @@ import java.util.stream.Stream;
 import static com.flowlogix.starter.ArchetypeGenerator.Parameter;
 import static com.flowlogix.starter.common.StarterParameters.ARCHETYPE_VERSION;
 import static com.flowlogix.starter.common.StarterParameters.ARTIFACT;
+import static com.flowlogix.starter.common.StarterParameters.ARTIFACT_ID;
 import static com.flowlogix.starter.common.StarterParameters.BASE_TYPE;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_ARTIFACT;
 import static com.flowlogix.starter.common.StarterParameters.defaultValue;
 import static com.flowlogix.starter.common.StarterParameters.GROUP;
+import static com.flowlogix.starter.common.StarterParameters.GROUP_ID;
 import static com.flowlogix.starter.common.StarterParameters.PACKAGE;
 import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPE;
+import static com.flowlogix.starter.common.StarterParameters.PACKAGING_TYPES;
+import static com.flowlogix.starter.common.StarterParameters.PROJECT_NAME;
+import static com.flowlogix.starter.common.StarterParameters.VERSION;
+import static java.util.function.Predicate.not;
 
 @Named("archetype")
 @SessionScoped
@@ -86,16 +93,11 @@ public class ArchetypeCustomizer implements Serializable {
     @Getter @Setter
     private boolean unzip = true;
 
-    private enum BaseType {
-        BASE, INFRA, PAYARA, GLASSFISH, WILDFLY, OPENLIBERTY, QUARKUS
-    }
-
-    /// What the user chose on the page.
+    /// What the user chose on the page
     @Getter @Setter
     public static class Fields implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
-        /// The archetype's flags that the page offers, each bound to its field
         private static final List<Flag> FLAGS = List.of(
                 new Flag("useShiro", Fields::isUseShiro, Fields::setUseShiro),
                 new Flag("useAgenticAI", Fields::isUseAgenticAI, Fields::setUseAgenticAI),
@@ -106,7 +108,7 @@ public class ArchetypeCustomizer implements Serializable {
                 new Flag("useCodeCoverage", Fields::isUseCodeCoverage, Fields::setUseCodeCoverage),
                 new Flag("useArquillianGraphene", Fields::isUseArquillianGraphene, Fields::setUseArquillianGraphene));
 
-        /// How each parameter of a shared link sets its field, by the parameter names of the download endpoint
+        /// By the parameter names of the download endpoint
         private static final Map<String, BiConsumer<Fields, String>> LINK_PARAMETERS = linkParameters();
 
         private record Flag(String name, Predicate<Fields> value, BiConsumer<Fields, Boolean> setter) { }
@@ -115,7 +117,7 @@ public class ArchetypeCustomizer implements Serializable {
         private String group = "";
         private String projectName = "";
         private String packageName = "";
-        private BaseType baseType;
+        private String baseType;
         private String packagingType;
         private String otherPackagingType = "";
         private String version;
@@ -132,50 +134,47 @@ public class ArchetypeCustomizer implements Serializable {
 
         /// Initial choices are the generator's defaults, so the page, the CLI and a bare request agree
         Fields(ArchetypeMetadata archetype) {
-            baseType = BaseType.valueOf(defaultValue(archetype, BASE_TYPE).toUpperCase());
+            baseType = defaultValue(archetype, BASE_TYPE);
             packagingType = defaultValue(archetype, PACKAGING_TYPE);
             FLAGS.forEach(flag -> flag.setter().accept(this, Boolean.parseBoolean(defaultValue(archetype, flag.name()))));
         }
 
         public List<Parameter> getParameters(boolean forCurl) {
             return Stream.concat(Stream.of(
-                    new Parameter(forCurl ? GROUP : "groupId", group.toLowerCase()),
-                    new Parameter(forCurl ? ARTIFACT : "artifactId", artifact.toLowerCase()),
-                    new Parameter("projectName", projectName),
+                    new Parameter(forCurl ? GROUP : GROUP_ID, group.toLowerCase()),
+                    new Parameter(forCurl ? ARTIFACT : ARTIFACT_ID, artifact.toLowerCase()),
+                    new Parameter(PROJECT_NAME, projectName),
                     new Parameter(PACKAGE, packageName.toLowerCase()),
-                    new Parameter(BASE_TYPE, baseType.name().toLowerCase()),
+                    new Parameter(BASE_TYPE, baseType),
                     new Parameter(PACKAGING_TYPE, processPackagingType()),
-                    new Parameter("version", version),
+                    new Parameter(VERSION, version),
                     new Parameter(ARCHETYPE_VERSION, archetypeVersion)),
                     FLAGS.stream().map(flag -> new Parameter(flag.name(), Boolean.toString(flag.value().test(this)))))
                     .toList();
         }
 
-        /// Whether the parameters include any that a shared link sets.
-        static boolean isLink(Map<String, String> parameters) {
-            return parameters.keySet().stream().anyMatch(LINK_PARAMETERS::containsKey);
-        }
-
-        /// Sets the choices of a shared link. Values the page does not offer are left at their defaults.
-        void applySharedLink(Map<String, String> parameters) {
+        /// Values the archetype does not accept are left at their defaults.
+        void applySharedLink(Map<String, String> parameters, ArchetypeMetadata archetype) {
             parameters.forEach((key, value) -> {
                 var setter = LINK_PARAMETERS.get(key);
                 if (setter != null) {
                     setter.accept(this, value.trim());
                 }
             });
+            if (!archetype.property(BASE_TYPE).map(Property::validationRegex).map(baseType::matches).orElse(true)) {
+                baseType = defaultValue(archetype, BASE_TYPE);
+            }
         }
 
         private static Map<String, BiConsumer<Fields, String>> linkParameters() {
             var parameters = new HashMap<String, BiConsumer<Fields, String>>();
             parameters.put(GROUP, Fields::setGroup);
             parameters.put(ARTIFACT, Fields::setArtifact);
-            parameters.put("projectName", Fields::setProjectName);
+            parameters.put(PROJECT_NAME, Fields::setProjectName);
             parameters.put(PACKAGE, Fields::setPackageName);
-            parameters.put("version", Fields::setVersion);
+            parameters.put(VERSION, Fields::setVersion);
             parameters.put(ARCHETYPE_VERSION, Fields::setArchetypeVersion);
-            parameters.put(BASE_TYPE, (fields, value) -> Stream.of(BaseType.values())
-                    .filter(type -> type.name().equalsIgnoreCase(value)).findFirst().ifPresent(fields::setBaseType));
+            parameters.put(BASE_TYPE, (fields, value) -> fields.setBaseType(value.toLowerCase()));
             parameters.put(PACKAGING_TYPE, Fields::applyPackagingType);
             FLAGS.forEach(flag -> parameters.put(flag.name(),
                     (fields, value) -> flag.setter().accept(fields, Boolean.parseBoolean(value))));
@@ -183,7 +182,7 @@ public class ArchetypeCustomizer implements Serializable {
         }
 
         private void applyPackagingType(String value) {
-            if (Stream.of("jar", "war", "ear").anyMatch(value::equalsIgnoreCase)) {
+            if (PACKAGING_TYPES.stream().anyMatch(value::equalsIgnoreCase)) {
                 packagingType = value.toLowerCase();
             } else {
                 packagingType = "other";
@@ -191,9 +190,9 @@ public class ArchetypeCustomizer implements Serializable {
             }
         }
 
-        /// Whether the page offers a packaging choice. Quarkus projects always use quarkus packaging.
+        /// Quarkus projects always use Quarkus packaging
         public boolean isPackagingSelectable() {
-            return baseType != BaseType.QUARKUS;
+            return !"quarkus".equals(baseType);
         }
 
         private String processPackagingType() {
@@ -216,9 +215,9 @@ public class ArchetypeCustomizer implements Serializable {
     /// so that reloading it later does not undo what the user changed since.
     public void applyLink() {
         Map<String, String> parameters = Faces.getRequestParameterMap();
-        if (Fields.isLink(parameters)) {
+        if (parameters.keySet().stream().anyMatch(Fields.LINK_PARAMETERS::containsKey)) {
             fields = new Fields(updater.getArchetype());
-            fields.applySharedLink(parameters);
+            fields.applySharedLink(parameters, updater.getArchetype());
             Faces.redirect(Faces.getRequestURL());
         }
     }
@@ -229,54 +228,38 @@ public class ArchetypeCustomizer implements Serializable {
         return fields.artifact;
     }
 
+    /// A failed generation shows the error page, with Maven's output as the message
     public StreamedContent getDownload() {
-        return switch (cache.download(getParameters(false))) {
-            case InvalidRecord _ -> {
-                Faces.redirect(Faces.getRequestURL());
-                yield null;
-            }
-            case ArchetypeCache.Result.Download download -> DefaultStreamedContent.builder()
-                    .name("%s.zip".formatted(getArtifact().isBlank() ? DEFAULT_ARTIFACT : getArtifact().toLowerCase().trim()))
-                    .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                    .writer(download::write)
-                    .build();
-        };
+        return DefaultStreamedContent.builder().name(artifactName() + ".zip")
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .writer(cache.download(getParameters(false))::write)
+                .build();
     }
 
     public void warmCache() {
         cache.warm(getParameters(false), warmupBudget);
     }
 
-    /// Whether a parameter applies to the chosen base type, so the commands leave out those that do not.
     private boolean isApplicable(Parameter parameter) {
         return isPackagingSelectable() || !PACKAGING_TYPE.equals(parameter.key());
     }
 
-    /// The choices that differ from the generator's defaults.
+    /// The choices that are not blank and differ from the generator's defaults, trimmed
     private Map<String, String> customizedParameters() {
         var defaults = ArchetypeGenerator.defaults(updater.getArchetype());
         return getParameters(true).stream()
                 .filter(this::isApplicable)
-                .filter(parameter -> !Objects.equals(defaults.get(parameter.key()),
-                        Objects.toString(parameter.value(), "").trim()))
-                .collect(LinkedHashMap::new,
-                        (map, parameter) -> map.put(parameter.key(), parameter.value()), Map::putAll);
+                .map(parameter -> new Parameter(parameter.key(), StringUtils.trimToEmpty(parameter.value())))
+                .filter(not(parameter -> parameter.value().isEmpty() || parameter.value().equals(defaults.get(parameter.key()))))
+                .collect(LinkedHashMap::new, (map, parameter) -> map.put(parameter.key(), parameter.value()), Map::putAll);
     }
 
-    /// The choices that differ from the generator's defaults and are not blank, trimmed.
-    private Map<String, String> sharedParameters() {
-        return customizedParameters().entrySet().stream()
-                .filter(parameter -> parameter.getValue() != null && !parameter.getValue().isBlank())
-                .collect(LinkedHashMap::new,
-                        (map, parameter) -> map.put(parameter.getKey(), parameter.getValue().trim()), Map::putAll);
-    }
-
-    public String getJstarterCommand() {
+    public String getJStarterCommand() {
         return DownloadRequest.jstarterCommand(shell, customizedParameters());
     }
 
     public String getDownloadCommand() throws MalformedURLException {
-        String artifact = getArtifact().isBlank() ? DEFAULT_ARTIFACT : getArtifact().toLowerCase().trim();
+        String artifact = artifactName();
         return unzip ? DownloadRequest.downloadAndUnzipCommand(shell, getDownloadURL(), artifact)
                 : DownloadRequest.downloadCommand(shell, getDownloadURL(), artifact);
     }
@@ -289,7 +272,7 @@ public class ArchetypeCustomizer implements Serializable {
 
     /// Link to this page with the current choices, which it sets when opened.
     public String getShareLink() throws MalformedURLException {
-        String query = sharedParameters().entrySet().stream()
+        String query = customizedParameters().entrySet().stream()
                 .map(parameter -> "%s=%s".formatted(parameter.getKey(),
                         URLEncoder.encode(parameter.getValue(), StandardCharsets.UTF_8)))
                 .collect(Collectors.joining("&"));
@@ -299,10 +282,14 @@ public class ArchetypeCustomizer implements Serializable {
     /// A prompt for an AI coding agent. It names the JStarter skill, with where an agent without it can install it,
     /// and the choices by their JStarter option names. How to install, run and build is left to the skill.
     public String getAgentPrompt() {
-        String options = sharedParameters().entrySet().stream()
+        String options = customizedParameters().entrySet().stream()
                 .map(parameter -> StarterParameters.optionName(parameter.getKey()) + "=" + parameter.getValue())
                 .collect(Collectors.joining(", "));
         return AGENT_PROMPT + (options.isEmpty() ? "" : ": " + options);
+    }
+
+    private String artifactName() {
+        return getArtifact().isBlank() ? DEFAULT_ARTIFACT : getArtifact().toLowerCase().trim();
     }
 
     private String getDownloadURL() throws MalformedURLException {

@@ -26,6 +26,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.stream.IntStream;
 
@@ -66,6 +67,10 @@ public record ArchetypeMetadata(String version, List<Property> properties, @With
      */
     public static ArchetypeMetadata bundled() {
         return BUNDLED;
+    }
+
+    public Optional<Property> property(String key) {
+        return properties.stream().filter(property -> property.key().equals(key)).findFirst();
     }
 
     /**

@@ -65,13 +65,9 @@ public class DownloadRequest {
         return apiEndpoint(baseUrl) + GENERATE_PATH + "/";
     }
 
-    /**
-     * Builds the request URL. Blank parameters are left out, so the generator applies its own defaults to them.
-     */
     public static String url(String endpoint, Map<String, String> parameters) {
         String path = parameters.entrySet().stream()
-                .filter(parameter -> parameter.getValue() != null && !parameter.getValue().isBlank())
-                .map(parameter -> "%s=%s".formatted(parameter.getKey(), encode(parameter.getValue().trim())))
+                .map(parameter -> "%s=%s".formatted(parameter.getKey(), encode(parameter.getValue())))
                 .collect(Collectors.joining(";"));
         return endpoint.replaceFirst("/$", "") + (path.isEmpty() ? "" : "/;" + path);
     }
@@ -80,7 +76,7 @@ public class DownloadRequest {
      * The request as a curl command, which saves the archive under the artifact id.
      */
     public static String curlCommand(String url, String artifactId) {
-        return "curl -o %s \"%s\"".formatted(shellQuote(artifactId + ".zip"), url);
+        return "curl -o %s \"%s\"".formatted(Shell.POSIX.quote(artifactId + ".zip"), url);
     }
 
     /// The request as a command of the given shell, which saves the archive under the artifact id.
@@ -103,33 +99,11 @@ public class DownloadRequest {
         };
     }
 
-    /**
-     * The equivalent JStarter command line. Blank parameters are left out, so the generator applies its own defaults to them.
-     */
-    public static String jstarterCommand(Map<String, String> parameters) {
-        return jstarterCommand(Shell.POSIX, parameters);
-    }
-
     /// The equivalent JStarter command line for the given shell.
-    /// Blank parameters are left out, so the generator applies its own defaults to them.
     public static String jstarterCommand(Shell shell, Map<String, String> parameters) {
         return Stream.concat(Stream.of("jstarter"), parameters.entrySet().stream()
-                .filter(parameter -> parameter.getValue() != null && !parameter.getValue().isBlank())
                 .map(parameter -> shell.option("--" + StarterParameters.optionName(parameter.getKey()),
-                        parameter.getValue().trim()))).collect(Collectors.joining(" "));
-    }
-
-    /** Quotes a value for a POSIX command to paste, only if it needs it. */
-    public static String quoteIfNeeded(String value) {
-        return Shell.POSIX.quoteIfNeeded(value);
-    }
-
-    /**
-     * Quotes a value for a POSIX command to paste. Double quotes work in every shell, Windows ones included, but do not
-     * protect characters that POSIX shells expand inside them. Values with those get single quotes instead.
-     */
-    public static String shellQuote(String value) {
-        return Shell.POSIX.quote(value);
+                        parameter.getValue()))).collect(Collectors.joining(" "));
     }
 
     /** Percent-encodes a matrix parameter value; in a path, '+' would not mean a space. */

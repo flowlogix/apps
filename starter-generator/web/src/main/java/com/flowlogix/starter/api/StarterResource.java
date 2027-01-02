@@ -48,8 +48,10 @@ import lombok.extern.slf4j.Slf4j;
 import javax.lang.model.SourceVersion;
 import static com.flowlogix.starter.common.StarterParameters.ARCHETYPE_VERSION;
 import static com.flowlogix.starter.common.StarterParameters.ARTIFACT;
+import static com.flowlogix.starter.common.StarterParameters.ARTIFACT_ID;
 import static com.flowlogix.starter.common.StarterParameters.DEFAULT_ARTIFACT;
 import static com.flowlogix.starter.common.StarterParameters.GROUP;
+import static com.flowlogix.starter.common.StarterParameters.GROUP_ID;
 import static com.flowlogix.starter.common.StarterParameters.PACKAGE;
 
 /**
@@ -86,13 +88,9 @@ public class StarterResource {
                                           message = "Artifact ID can only contain letters, numbers, underscores, and hyphens")
                                  @Size(min = 1, max = 100, message = "Artifact ID must be between 1 and 100 characters")
                                  String artifactId) {
-        return switch (cache.download(parameters(artifactId))) {
-            case ArchetypeCache.Result.InvalidRecord invalid -> Response.serverError().type(MediaType.TEXT_PLAIN)
-                    .entity(invalid.output()).build();
-            case ArchetypeCache.Result.Download download -> Response.ok((StreamingOutput) download::write)
-                    .header("Content-Disposition", "attachment; filename=\"%s.zip\"".formatted(artifactId))
-                    .build();
-        };
+        return Response.ok((StreamingOutput) cache.download(parameters(artifactId))::write)
+                .header("Content-Disposition", "attachment; filename=\"%s.zip\"".formatted(artifactId))
+                .build();
     }
 
     private List<Parameter> parameters(String artifactId) {
@@ -121,10 +119,10 @@ public class StarterResource {
         // Properties declared by the archetype are the only safe pass-through names
         return Stream.concat(archetype.properties().stream()
                         .map(property -> Map.entry(property.key(), property.key())), Stream.of(
-                        Map.entry(GROUP, "groupId"),
-                        Map.entry(ARTIFACT, "artifactId"),
-                        Map.entry(PACKAGE, "package"),
-                        Map.entry(ARCHETYPE_VERSION, "archetypeVersion")))
+                        Map.entry(GROUP, GROUP_ID),
+                        Map.entry(ARTIFACT, ARTIFACT_ID),
+                        Map.entry(PACKAGE, PACKAGE),
+                        Map.entry(ARCHETYPE_VERSION, ARCHETYPE_VERSION)))
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue, (first, _) -> first));
     }
 
@@ -132,10 +130,8 @@ public class StarterResource {
         var rules = new HashMap<String, Rule>();
         archetype.properties().stream().filter(property -> property.validationRegex() != null)
                 .forEach(property -> rules.put(property.key(), new Rule(
-                        java.util.regex.Pattern.compile(property.validationRegex()).asMatchPredicate(),
-                        "must match " + property.validationRegex())));
-        rules.put(GROUP, new Rule(java.util.regex.Pattern.compile("[A-Za-z0-9_.-]+").asMatchPredicate(),
-                "use only letters, digits, '.', '-' and '_'"));
+                        value -> value.matches(property.validationRegex()), "must match " + property.validationRegex())));
+        rules.put(GROUP, new Rule(value -> value.matches("[A-Za-z0-9_.-]+"), "use only letters, digits, '.', '-' and '_'"));
         rules.put(PACKAGE, new Rule(SourceVersion::isName, "not a valid Java package name"));
         return Map.copyOf(rules);
     }

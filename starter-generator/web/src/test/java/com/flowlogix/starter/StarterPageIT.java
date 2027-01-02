@@ -20,6 +20,7 @@ import com.flowlogix.util.ShrinkWrapManipulator;
 import org.eu.ingwar.tools.arquillian.extension.suite.annotations.ArquillianSuiteDeployment;
 import org.jboss.arquillian.container.test.api.RunAsClient;
 import org.jboss.arquillian.container.test.api.Deployment;
+import org.jboss.arquillian.drone.api.annotation.Drone;
 import org.jboss.arquillian.graphene.page.Page;
 import org.jboss.arquillian.test.api.ArquillianResource;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.jboss.shrinkwrap.api.asset.StringAsset;
 import org.jboss.shrinkwrap.api.spec.WebArchive;
+import org.openqa.selenium.WebDriver;
 import java.net.URL;
 import static com.flowlogix.starter.StarterPage.FEATURES;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +44,10 @@ class StarterPageIT {
 
     @ArquillianResource
     private URL baseURL;
+
+    // declared here, so that Drone prepares the browser before the page object asks for it
+    @Drone
+    private WebDriver webDriver;
 
     @Page
     private StarterPage page;
@@ -64,7 +70,7 @@ class StarterPageIT {
 
     @Test
     void defaults() {
-        assertThat(page.getWebDriver().getTitle()).isEqualTo("JStarter: No-Boilerplate Java and Jakarta EE Project Starter");
+        assertThat(webDriver.getTitle()).isEqualTo("JStarter: No-Boilerplate Java and Jakarta EE Project Starter");
         assertThat(page.getGenerateButtons()).hasSize(2);
         assertThat(page.textInputs()).allSatisfy(input -> assertThat(input.getDomProperty("value")).isEmpty());
         assertThat(page.getOtherPackagingType()).isEmpty();
@@ -215,7 +221,7 @@ class StarterPageIT {
         page.open(baseURL);
         assertThat(page.downloadCommand()).as("A new session starts from the defaults").isNotEqualTo(command);
         page.openLink(link);
-        assertThat(page.getWebDriver().getCurrentUrl()).as("The link's parameters are removed, so a reload keeps changes")
+        assertThat(webDriver.getCurrentUrl()).as("The link's parameters are removed, so a reload keeps changes")
                 .doesNotContain("?");
         assertThat(page.getArtifact().getDomProperty("value")).isEqualTo("myapp");
         assertThat(page.getOtherPackagingType()).hasSize(1);

@@ -14,6 +14,12 @@
     <name>Starter Generator Web</name>
     <packaging>war</packaging>
 
+    <properties>
+        <!-- ShrinkWrap Resolver finds reactor modules via the class path only,
+             see https://github.com/shrinkwrap/resolver/issues/579 -->
+        <failsafe.useModulePath>false</failsafe.useModulePath>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>${project.groupId}</groupId>

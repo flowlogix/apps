@@ -15,16 +15,19 @@
  */
 package com.flowlogix.starter.ui.workarounds;
 
+import module java.base;
 import module jakarta.servlet;
 import module jakarta.faces;
 
 /// Works around Mojarra < 4.1.23 throwing on 23-character missing resource names.
-/// Remove once Payara bundles Mojarra 4.1.23 or later.
-@WebListener
-public class SourceMapExcluder implements ServletContextListener {
+/// Remove once Payara bundles Mojarra 4.1.23 or later, along with its META-INF/services entry.
+///
+/// An initializer and not a listener: Payara runs Mojarra's ConfigureListener, which reads the parameter,
+/// before any other listener
+public class SourceMapExcluder implements ServletContainerInitializer {
     @Override
-    public void contextInitialized(ServletContextEvent sce) {
-        sce.getServletContext().setInitParameter(
+    public void onStartup(Set<Class<?>> classes, ServletContext servletContext) {
+        servletContext.setInitParameter(
                 ResourceHandler.RESOURCE_EXCLUDES_PARAM_NAME,
                 ResourceHandler.RESOURCE_EXCLUDES_DEFAULT_VALUE + " .map");
     }

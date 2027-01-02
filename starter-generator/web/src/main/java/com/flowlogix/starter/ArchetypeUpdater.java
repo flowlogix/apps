@@ -35,6 +35,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.zip.ZipInputStream;
 import static java.util.function.Predicate.not;
 
@@ -59,6 +60,14 @@ public class ArchetypeUpdater {
     @Inject
     @ConfigProperty(name = "shiroVersion")
     Optional<String> shiroVersion = Optional.empty();
+    /// Replaces the archetype's default, for example with {@code -DarqDroneVersion=...}
+    @Inject
+    @ConfigProperty(name = "arqDroneVersion")
+    Optional<String> arqDroneVersion = Optional.empty();
+    /// Replaces the archetype's default, for example with {@code -DarqGrapheneVersion=...}
+    @Inject
+    @ConfigProperty(name = "arqGrapheneVersion")
+    Optional<String> arqGrapheneVersion = Optional.empty();
     /// The archetype in use, with the server's defaults
     @Getter
     private volatile ArchetypeMetadata archetype = ArchetypeMetadata.bundled();
@@ -126,9 +135,15 @@ public class ArchetypeUpdater {
         }
     }
 
-    private ArchetypeMetadata withServerDefaults(ArchetypeMetadata metadata) {
-        return metadata.withOverrides(shiroVersion.map(String::strip).filter(not(String::isBlank))
-                .map(version -> Map.of("shiroVersion", version)).orElse(Map.of()));
+    /// Only for the properties this version of the archetype declares, others would be passed to it for nothing
+    ArchetypeMetadata withServerDefaults(ArchetypeMetadata metadata) {
+        var overrides = new TreeMap<String, String>();
+        Map.of("shiroVersion", shiroVersion, "arqDroneVersion", arqDroneVersion,
+                "arqGrapheneVersion", arqGrapheneVersion).forEach((property, version) -> version
+                .map(String::strip).filter(not(String::isBlank))
+                .filter(value -> metadata.property(property).isPresent())
+                .ifPresent(value -> overrides.put(property, value)));
+        return metadata.withOverrides(Map.copyOf(overrides));
     }
 
     /// The release's jar, positioned at the archetype's descriptor

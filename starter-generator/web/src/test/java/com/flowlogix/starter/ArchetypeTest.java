@@ -241,6 +241,12 @@ class ArchetypeTest {
             assertThat(updater.getArchetype().overrides()).isEmpty();
         }
 
+        @Test
+        void serverVersionIsLeftOutWhenTheArchetypeDoesNotDeclareIt() {
+            updater.shiroVersion = Optional.of("server-shiro");
+            assertThat(updater.withServerDefaults(new ArchetypeMetadata("1", List.of())).overrides()).isEmpty();
+        }
+
         private static InputStream metadata(String release) {
             return new ByteArrayInputStream("<metadata><versioning><release>%s</release></versioning></metadata>"
                     .formatted(release).getBytes(StandardCharsets.UTF_8));
